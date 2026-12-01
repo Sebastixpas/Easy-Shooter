@@ -46,12 +46,12 @@ El juego es **un solo proceso Node** que sirve la página y el WebSocket por el 
 ### Opción A: VPS (Ubuntu)
 ```bash
 # en el servidor
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs
-git clone <tu-repo> linea-de-fuego && cd linea-de-fuego   # o sube la carpeta por SFTP
+git clone https://github.com/Sebastixpas/Easy-Shooter.git && cd Easy-Shooter
 npm install --omit=dev
 sudo npm i -g pm2
-pm2 start server/index.js --name ldf
+pm2 start server/index.js --name easy-shooter
 pm2 save && pm2 startup
 ```
 Abre el puerto 3000 en el firewall (`sudo ufw allow 3000`) y juega en `http://IP-DEL-VPS:3000`.
@@ -79,7 +79,9 @@ docker run -d -p 3000:3000 -v easy-shooter-data:/app/data --restart unless-stopp
 ```
 
 ### Opción C: hosting tipo PaaS (Render, Railway, Fly.io…)
-Crea un "Web Service" de Node con build `npm install` y start `npm start`. El servidor ya lee `PORT` de la plataforma.
+Crea un "Web Service" de Node (versión 22 o superior) con build `npm install` y start `npm start`. El servidor ya lee `PORT` de la plataforma.
+
+**Importante:** la base de datos es un archivo SQLite. Añade un **disco persistente** (Render: *Disks*, Railway/Fly: *Volume*) montado en `/app/data`, o las cuentas se borrarán en cada despliegue. La ruta se cambia con `DB_PATH`.
 
 `/status` devuelve en JSON cuántos jugadores hay, los tickets y las banderas.
 
