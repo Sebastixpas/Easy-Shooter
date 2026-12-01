@@ -1,11 +1,15 @@
 // Lógica autoritativa de la partida: Dominación con 3 banderas, tickets, vehículos, proyectiles y bots.
 import { performance } from 'node:perf_hooks';
 import {
-  initWorld, terrainHeight, collideCircle, raycast, rayPlayer, rayVehicle, insideBox, FLAGS, BASES,
+  createWorld, activateWorld, terrainHeight, collideCircle, raycast, rayPlayer, rayVehicle, insideBox,
 } from '../shared/world.js';
 import {
-  PL, TICKETS, RESPAWN_TIME, SPAWN_PROTECT, ROUND_END_TIME, TICK_RATE, SNAP_RATE, MAP_SEED, MAP_LIMIT,
+  PL, RESPAWN_TIME, SPAWN_PROTECT, ROUND_END_TIME, TICK_RATE, SNAP_RATE,
 } from '../shared/constants.js';
+import { getMapDef } from '../shared/maps.js';
+import { getMode } from '../shared/modes.js';
+import { levelFromXp, rankName, restrictLoadout } from '../shared/progression.js';
+import { getAccountByToken, getUnlocked, recordMatch, getProfile } from './db/index.js';
 import {
   WEAPONS, CLASSES, VEHICLES, PROJ, GADGETS, attachMods, damageAt, validLoadout,
 } from '../shared/weapons.js';
@@ -18,38 +22,80 @@ const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 const vec3 = (a) => Array.isArray(a) && a.length === 3 && a.every(fin);
 const now = () => performance.now() / 1000;
 
+const VEHICLE_PLAN = { none: 'none', light: 'std', heavy: 'heavy' };
+const ids = (set) => [...set];
+function unlockedMsg(u) {
+  return { level: u.level, weapons: ids(u.weapons), sights: ids(u.sights), barrels: ids(u.barrels), grips: ids(u.grips), vehicles: ids(u.vehicles) };
+}
+function allUnlocked() {
+  return null; // null = sin restricciones (bots)
+}
+
+// Una sala (partida). opts: { id, name, db, rotation:[{map,mode}], botsPerTeam, botSkill, maxHumans }
 export class Game {
   constructor(opts = {}) {
-    this.botsPerTeam = opts.botsPerTeam ?? 8;
+    this.id = opts.id || 'sala';
+    this.name = opts.name || 'Sala';
+    this.db = opts.db || null;
+    this.rotation = opts.rotation?.length ? opts.rotation : [{ map: 'colinas', mode: 'conquest_small' }];
+    this.rotIdx = Math.min(this.rotation.length - 1, Math.max(0, opts.startIndex || 0));
+    this.botsOverride = opts.botsPerTeam;
     this.botSkill = opts.botSkill ?? 0.8;
-    this.map = initWorld(MAP_SEED);
+    this.maxHumansOverride = opts.maxHumans;
     this.players = new Map();
     this.clients = new Set();
     this.nextId = 1;
-    this.vehicles = this.map.vehicleSpawns.map((s, i) => this.makeVehicle(i + 1, s));
     this.projectiles = [];
     this.nextProj = 1;
     this.events = [];
-    this.flags = FLAGS.map((f) => ({ ...f, owner: -1, v: 0 }));
-    this.tickets = [TICKETS, TICKETS];
     this.roundOver = false;
     this.winner = -1;
     this.roundRestartAt = 0;
+    this.roundStart = now();
+    this.idle = true;
+    this.loadWorld(this.rotation[this.rotIdx]);
     this.last = now();
-    setInterval(() => this.tick(), 1000 / TICK_RATE);
-    setInterval(() => this.sendSnapshots(), 1000 / SNAP_RATE);
-    setInterval(() => this.sendRoster(), 1000);
+    this.timers = [
+      setInterval(() => this.tick(), 1000 / TICK_RATE),
+      setInterval(() => this.sendSnapshots(), 1000 / SNAP_RATE),
+      setInterval(() => this.sendRoster(), 1000),
+    ];
   }
+
+  // Carga (o recarga) mapa + modo. Reinicia banderas, vehículos y tickets.
+  loadWorld(entry) {
+    this.mapDef = getMapDef(entry.map);
+    this.mode = getMode(entry.mode);
+    this.world = createWorld(entry.map, this.mode.layout, VEHICLE_PLAN[this.mode.vehicles] || 'none');
+    activateWorld(this.world);
+    this.map = this.world;
+    this.vehicles = this.world.vehicleSpawns.map((sp, i) => this.makeVehicle(i + 1, sp));
+    this.flags = this.mode.flags ? this.world.flags.map((f) => ({ ...f, owner: -1, v: 0 })) : [];
+    this.tickets = [this.mode.tickets, this.mode.tickets];
+    this.projectiles = [];
+  }
+  get botsPerTeam() { return this.botsOverride ?? this.mode.bots; }
+  get maxHumans() { return this.maxHumansOverride ?? this.mode.maxHumans; }
+  mapInfo() {
+    return { id: this.mapDef.id, name: this.mapDef.name, layout: this.mode.layout, vehiclePlan: this.world.vehiclePlan, limit: this.world.limit, style: this.mapDef.style };
+  }
+  modeInfo() { return { id: this.mode.id, name: this.mode.name, flags: this.mode.flags, tickets: this.mode.tickets }; }
+  nextEntry() { return this.rotation[(this.rotIdx + 1) % this.rotation.length]; }
+  destroy() { for (const t of this.timers) clearInterval(t); }
 
   // ------------------------------------------------------------ util
   status() {
     return {
-      humanos: this.humanCount(),
+      id: this.id, name: this.name,
+      map: { id: this.mapDef.id, name: this.mapDef.name }, mode: { id: this.mode.id, name: this.mode.name },
+      humans: this.humanCount(), maxHumans: this.maxHumans,
       bots: [...this.players.values()].filter((p) => p.bot).length,
-      tickets: this.tickets.map(Math.ceil),
-      banderas: this.flags.map((f) => ({ id: f.id, dueño: f.owner })),
+      tickets: this.tickets.map(Math.ceil), ticketMax: this.mode.tickets,
+      roundOver: this.roundOver, next: { map: getMapDef(this.nextEntry().map).name, mode: getMode(this.nextEntry().mode).name },
+      flags: this.flags.map((f) => ({ id: f.id, owner: f.owner })),
     };
   }
+  full() { return this.humanCount() >= this.maxHumans; }
   humanCount() { let n = 0; for (const p of this.players.values()) if (!p.bot) n++; return n; }
   send(p, obj) {
     if (p && p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify(obj));
@@ -82,11 +128,12 @@ export class Game {
   newPlayer(name, team, bot) {
     const p = {
       id: this.nextId++, name, team, bot, ws: null, joined: true,
-      alive: false, hp: 0, x: BASES[team].x, y: 0, z: BASES[team].z, yaw: BASES[team].yaw, pitch: 0,
+      alive: false, hp: 0, x: this.world.bases[team].x, y: 0, z: this.world.bases[team].z, yaw: this.world.bases[team].yaw, pitch: 0,
       crouch: false, sprint: false, weapon: 'none', cls: 'assault', loadout: null,
       kills: 0, deaths: 0, score: 0, deadUntil: 0, lastDmg: 0, protUntil: 0, sq: 0, lastSt: 0,
       lastShot: {}, grenades: 2, rockets: 0, lastGren: 0, lastRpg: 0, gadgetReady: 0,
       beacon: null, vehicle: null, spottedUntil: 0, brain: null,
+      account: null, unlocked: null, rs: now(), headshots: 0, weaponKills: {}, classSec: {}, recorded: false,
     };
     p.y = terrainHeight(p.x, p.z);
     this.players.set(p.id, p);
@@ -103,7 +150,9 @@ export class Game {
     this.clients.delete(client);
     const p = client.player;
     if (!p) return;
+    activateWorld(this.world);
     this.leaveVehicle(p, false);
+    this.finishAccount(p, false);
     this.players.delete(p.id);
     this.ev({ e: 'msg', m: `${p.name} salió de la partida` });
   }
@@ -131,16 +180,29 @@ export class Game {
 
   onMessage(client, m) {
     const p = client.player;
+    activateWorld(this.world);
     if (m.t === 'join') {
       if (p) return;
-      const name = String(m.name || 'Soldado').replace(/[<>&"]/g, '').trim().slice(0, 16) || 'Soldado';
+      let account = null;
+      if (this.db && typeof m.token === 'string' && m.token.length <= 128) {
+        try { account = getAccountByToken(this.db, m.token); } catch { account = null; }
+      }
+      if (account) {
+        for (const o of this.players.values()) {
+          if (o.account && o.account.id === account.id) { this.send({ ws: client.ws }, { t: 'dup' }); return; }
+        }
+      }
+      const name = account ? account.username : (String(m.name || 'Soldado').replace(/[<>&"]/g, '').trim().slice(0, 16) || 'Soldado');
       const h = this.teamHumans();
       const team = h[0] < h[1] ? 0 : h[1] < h[0] ? 1 : (Math.random() < 0.5 ? 0 : 1);
+      if (this.idle) this.wake();
       const np = this.newPlayer(name, team, false);
       np.ws = client.ws;
       np.deadUntil = now();
+      np.account = account;
+      np.unlocked = this.db ? getUnlocked(this.db, account ? account.id : null) : null;
       client.player = np;
-      this.send(np, { t: 'welcome', id: np.id, team, tickets: TICKETS });
+      this.send(np, this.welcomeMsg(np));
       this.ev({ e: 'msg', m: `${name} se unió a ${team === 0 ? 'EE.UU.' : 'RUSIA'}` });
       this.sendRoster();
       return;
@@ -167,6 +229,34 @@ export class Game {
     }
   }
 
+  accountInfo(p) {
+    if (!p.account || !this.db) return null;
+    let prof = null;
+    try { prof = getProfile(this.db, p.account.id); } catch { prof = null; }
+    if (!prof) return null;
+    return { username: prof.username, level: prof.level, xp: prof.xp, xpIntoLevel: prof.xp_into_level, xpToNext: prof.xp_to_next, rank: prof.rank, credits: prof.credits };
+  }
+  welcomeMsg(p) {
+    return {
+      t: 'welcome', id: p.id, team: p.team, tickets: this.tickets[p.team], ticketMax: this.mode.tickets,
+      map: this.mapInfo(), mode: this.modeInfo(), room: { id: this.id, name: this.name },
+      account: this.accountInfo(p), unlocked: p.unlocked ? unlockedMsg(p.unlocked) : null,
+    };
+  }
+  // Sala vacía: sin bots ni simulación. Al llegar el primer humano se arranca en un mapa de la rotación.
+  goIdle() {
+    this.idle = true;
+    for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id);
+    this.projectiles = [];
+    this.events = [];
+  }
+  wake() {
+    this.idle = false;
+    this.rotIdx = Math.floor(Math.random() * this.rotation.length);
+    this.loadWorld(this.rotation[this.rotIdx]);
+    this.roundOver = false; this.winner = -1; this.roundStart = now(); this.last = now();
+  }
+
   onTeamSwitch(p) {
     if (p.alive) return;
     const h = this.teamHumans();
@@ -184,7 +274,7 @@ export class Game {
     if (f && f.owner === team) base = { x: f.x, z: f.z, r: 9, yaw: null };
     if (where === 'beacon' && p && p.beacon) base = { x: p.beacon.x, z: p.beacon.z, r: 1.5, yaw: null };
     if (!base) {
-      const B = BASES[team];
+      const B = this.world.bases[team];
       base = { x: B.x, z: B.z + (team === 0 ? 8 : -8), r: 13, yaw: B.yaw };
     }
     let x = base.x, z = base.z;
@@ -199,7 +289,7 @@ export class Game {
       const targets = this.flags.filter((fl) => fl.owner !== team);
       const tgt = targets.length ? targets.reduce((a, b) => (Math.hypot(a.x - x, a.z - z) < Math.hypot(b.x - x, b.z - z) ? a : b)) : { x: 0, z: 0 };
       yaw = Math.atan2(-(tgt.x - x), -(tgt.z - z));
-      if (!Number.isFinite(yaw)) yaw = BASES[team].yaw;
+      if (!Number.isFinite(yaw)) yaw = this.world.bases[team].yaw;
     }
     return { x, y: terrainHeight(x, z), z, yaw };
   }
@@ -207,7 +297,8 @@ export class Game {
   onDeploy(p, m) {
     const t = now();
     if (p.alive || t < p.deadUntil - 0.2 || this.roundOver) return;
-    const lo = validLoadout({ cls: m.cls, pri: m.pri, sec: m.sec, sight: m.sight, barrel: m.barrel, grip: m.grip });
+    const raw = { cls: m.cls, pri: m.pri, sec: m.sec, sight: m.sight, barrel: m.barrel, grip: m.grip };
+    const lo = p.unlocked ? restrictLoadout(p.unlocked, raw) : validLoadout(raw);
     if (!lo) return;
     p.loadout = lo; p.cls = lo.cls;
     p.alive = true; p.hp = PL.maxHp; p.lastDmg = 0; p.protUntil = t + SPAWN_PROTECT;
@@ -218,7 +309,7 @@ export class Game {
     if (sp.startsWith('v:')) {
       const v = this.vehById(Number(sp.slice(2)));
       if (v && !v.destroyed && v.team === p.team) {
-        const seat = v.seats.findIndex((s) => s === null);
+        const seat = v.seats.findIndex((s, i) => s === null && this.canSeat(p, v, i));
         if (seat >= 0) veh = { v, seat };
       }
     }
@@ -256,8 +347,8 @@ export class Game {
       p.lastSt = t;
       return;
     }
-    p.x = clamp(x, -MAP_LIMIT - 1, MAP_LIMIT + 1);
-    p.z = clamp(z, -MAP_LIMIT - 1, MAP_LIMIT + 1);
+    p.x = clamp(x, -this.world.limit - 1, this.world.limit + 1);
+    p.z = clamp(z, -this.world.limit - 1, this.world.limit + 1);
     p.y = clamp(y, terrainHeight(p.x, p.z) - 1, terrainHeight(p.x, p.z) + 40);
     p.crouch = !!m.cr; p.sprint = !!m.sp;
     const lo = p.loadout;
@@ -279,7 +370,7 @@ export class Game {
       this.send(p, { t: 'vcorr', id: v.id, p: [r2(v.x), r2(v.y), r2(v.z)], yaw: v.yaw });
       return;
     }
-    v.x = clamp(x, -MAP_LIMIT, MAP_LIMIT); v.z = clamp(z, -MAP_LIMIT, MAP_LIMIT);
+    v.x = clamp(x, -this.world.limit, this.world.limit); v.z = clamp(z, -this.world.limit, this.world.limit);
     v.y = clamp(y, terrainHeight(v.x, v.z) - 1, terrainHeight(v.x, v.z) + 3);
     for (const k of ['yaw', 'pitch', 'roll', 'ty', 'gp']) if (fin(m[k])) v[k] = m[k];
     v.speed = fin(m.spd) ? clamp(m.spd, -def.reverse - 1, def.maxSpeed + 1) : 0;
@@ -421,6 +512,8 @@ export class Game {
     if (!this.roundOver) this.tickets[victim.team] = Math.max(0, this.tickets[victim.team] - 1);
     if (killer && killer !== victim && killer.team !== victim.team) {
       killer.kills++;
+      if (head) killer.headshots++;
+      killer.weaponKills[wid] = (killer.weaponKills[wid] || 0) + 1;
       const pts = 100 + (head ? 25 : 0);
       killer.score += pts;
       if (killer.ws) this.send(killer, { t: 'pts', n: pts, r: head ? 'Disparo a la cabeza' : 'Baja enemiga', k: victim.name });
@@ -436,6 +529,8 @@ export class Game {
   }
 
   // ------------------------------------------------------------ vehículos
+  canSeat(p, v, seat) { return seat !== 0 || !p.unlocked || p.unlocked.vehicles.has(v.type); }
+
   onEnter(p) {
     if (!p.alive || p.vehicle) return;
     let best = null, bd = 1e9;
@@ -444,13 +539,14 @@ export class Game {
       const d = Math.hypot(p.x - v.x, p.z - v.z);
       const def = VEHICLES[v.type];
       if (d > def.radius + 3.5 || d >= bd) continue;
-      if (!v.seats.some((s) => s === null)) continue;
+      if (!v.seats.some((s, i) => s === null && this.canSeat(p, v, i))) continue;
       const occupied = v.seats.some((s) => s !== null);
       if (occupied && v.team !== p.team) continue;
       best = v; bd = d;
     }
     if (!best) return;
-    const seat = best.seats[0] === null ? 0 : 1;
+    const seat = best.seats[0] === null && this.canSeat(p, best, 0) ? 0 : 1;
+    if (best.seats[seat] !== null) return;
     this.putInVehicle(p, best, seat);
   }
 
@@ -470,7 +566,7 @@ export class Game {
     const v = this.vehById(p.vehicle.id);
     if (!v) return;
     const other = 1 - p.vehicle.seat;
-    if (v.seats[other] !== null) return;
+    if (v.seats[other] !== null || !this.canSeat(p, v, other)) return;
     v.seats[p.vehicle.seat] = null;
     if (p.vehicle.seat === 0) v.speed = 0;
     this.putInVehicle(p, v, other);
@@ -666,7 +762,7 @@ export class Game {
       }
       const diff = Math.min(4, n[1]) - Math.min(4, n[0]);
       const prevOwner = f.owner;
-      if (diff !== 0) f.v = clamp(f.v + diff * 0.11 * dt, -1, 1);
+      if (diff !== 0) f.v = clamp(f.v + diff * 0.11 * this.mode.capSpeed * dt, -1, 1);
       else if (f.owner >= 0 && n[0] + n[1] === 0) {
         const target = f.owner === 0 ? -1 : 1;
         f.v += clamp(target - f.v, -0.06 * dt, 0.06 * dt);
@@ -698,35 +794,75 @@ export class Game {
   }
 
   updateTickets(dt) {
-    const owned = [0, 0];
-    for (const f of this.flags) if (f.owner >= 0) owned[f.owner]++;
-    for (let t = 0; t < 2; t++) {
-      const o = 1 - t;
-      if (owned[t] > owned[o] && owned[t] >= 2) {
-        this.tickets[o] = Math.max(0, this.tickets[o] - dt * (owned[t] === 3 ? 1 / 1.2 : 1 / 3.5));
+    if (this.flags.length) {
+      const n = this.flags.length, maj = Math.floor(n / 2) + 1;
+      const owned = [0, 0];
+      for (const f of this.flags) if (f.owner >= 0) owned[f.owner]++;
+      for (let t = 0; t < 2; t++) {
+        const o = 1 - t;
+        if (owned[t] > owned[o] && owned[t] >= maj) {
+          const frac = n === maj ? (owned[t] === n ? 1 : 0) : (owned[t] - maj) / (n - maj);
+          const rate = 1 / 3.5 + (1 / 1.2 - 1 / 3.5) * frac;
+          this.tickets[o] = Math.max(0, this.tickets[o] - dt * rate);
+        }
       }
     }
     for (let t = 0; t < 2; t++) {
-      if (this.tickets[t] <= 0 && !this.roundOver) {
-        this.roundOver = true;
-        this.winner = 1 - t;
-        this.roundRestartAt = now() + ROUND_END_TIME;
-        const best = [...this.players.values()].sort((a, b) => b.score - a.score)[0];
-        this.ev({ e: 'end', w: this.winner, mvp: best ? best.id : -1, in: ROUND_END_TIME });
-      }
+      if (this.tickets[t] <= 0 && !this.roundOver) this.endRound(1 - t);
     }
   }
 
+  endRound(winner) {
+    this.roundOver = true;
+    this.winner = winner;
+    this.roundRestartAt = now() + ROUND_END_TIME;
+    const best = [...this.players.values()].sort((a, b) => b.score - a.score)[0];
+    const nx = this.nextEntry();
+    this.ev({ e: 'end', w: winner, mvp: best ? best.id : -1, in: ROUND_END_TIME, next: { map: getMapDef(nx.map).name, mode: getMode(nx.mode).name } });
+    for (const p of this.players.values()) if (!p.bot) this.finishAccount(p, p.team === winner);
+  }
+
+  // Guarda la partida de un jugador con cuenta y le envía su resultado de XP
+  finishAccount(p, win) {
+    if (p.recorded || !p.account || !this.db) return;
+    p.recorded = true;
+    const seconds = Math.max(0, Math.round(now() - p.rs));
+    try {
+      const res = recordMatch(this.db, p.account.id, {
+        mapId: this.mapDef.id, modeId: this.mode.id, kills: p.kills, deaths: p.deaths, score: Math.round(p.score),
+        headshots: p.headshots, win, seconds, weaponKills: p.weaponKills,
+        classSeconds: Object.fromEntries(Object.entries(p.classSec).map(([k, v]) => [k, Math.round(v)])),
+      });
+      p.unlocked = getUnlocked(this.db, p.account.id);
+      p.account.level = res.level;
+      if (p.ws) {
+        const lv = levelFromXp(res.xp);
+        this.send(p, { t: 'result', xpGained: res.xpGained, creditsGained: res.creditsGained, xp: res.xp, level: res.level, prevLevel: res.prevLevel,
+          levelUp: res.levelUp, newUnlocks: res.newUnlocks, rank: res.rank || rankName(res.level), credits: res.credits,
+          xpIntoLevel: lv.xpIntoLevel, xpToNext: lv.xpToNext, unlocked: unlockedMsg(p.unlocked) });
+      }
+    } catch (e) { console.error('No se pudo guardar la partida de', p.name, e.message); }
+  }
+
   resetRound() {
+    // Siguiente mapa de la rotación (si solo hay uno, se repite)
+    this.rotIdx = (this.rotIdx + 1) % this.rotation.length;
+    this.loadWorld(this.rotation[this.rotIdx]);
     this.roundOver = false; this.winner = -1;
-    this.tickets = [TICKETS, TICKETS];
-    for (const f of this.flags) { f.owner = -1; f.v = 0; }
-    for (const v of this.vehicles) this.resetVehicle(v);
-    this.projectiles = [];
     const t = now();
+    this.roundStart = t;
     for (const p of this.players.values()) {
       p.alive = false; p.vehicle = null; p.deadUntil = t + 1; p.beacon = null;
       p.kills = 0; p.deaths = 0; p.score = 0;
+      p.rs = t; p.headshots = 0; p.weaponKills = {}; p.classSec = {}; p.recorded = false;
+      p.x = this.world.bases[p.team].x; p.z = this.world.bases[p.team].z; p.y = terrainHeight(p.x, p.z);
+      p.sq++;
+      if (p.brain) { p.brain.goal = null; p.brain.flag = null; p.brain.target = null; }
+    }
+    {
+      for (const p of this.players.values()) {
+        if (p.ws) this.send(p, { t: 'newmap', map: this.mapInfo(), mode: this.modeInfo(), tickets: this.mode.tickets, ticketMax: this.mode.tickets });
+      }
     }
     this.ev({ e: 'round' });
   }
@@ -734,6 +870,8 @@ export class Game {
   // ------------------------------------------------------------ bucle
   tick() {
     const t = now();
+    if (this.humanCount() === 0) { if (!this.idle) this.goIdle(); this.last = t; return; }
+    activateWorld(this.world);
     const dt = Math.min(0.1, t - this.last);
     this.last = t;
     if (this.roundOver && t >= this.roundRestartAt) this.resetRound();
@@ -741,6 +879,7 @@ export class Game {
     for (const p of this.players.values()) {
       if (p.bot) updateBot(this, p, dt, t);
       if (p.alive && !this.roundOver) {
+        if (!p.bot) p.classSec[p.cls] = (p.classSec[p.cls] || 0) + dt;
         if (p.hp < PL.maxHp && t - p.lastDmg > PL.regenDelay) p.hp = Math.min(PL.maxHp, p.hp + PL.regenRate * dt);
         if (!p.bot && !p.vehicle && p.y < terrainHeight(p.x, p.z) - 5) this.kill(p, p, 'fall', false);
       }
@@ -756,6 +895,8 @@ export class Game {
   }
 
   sendSnapshots() {
+    if (this.idle) return;
+    activateWorld(this.world);
     const t = now();
     const pl = [];
     for (const p of this.players.values()) {
@@ -784,6 +925,7 @@ export class Game {
   }
 
   sendRoster() {
+    if (this.idle) return;
     const list = [...this.players.values()].map((p) => [p.id, p.name, p.team, p.bot ? 1 : 0, p.kills, p.deaths, p.score, p.cls]);
     const msg = JSON.stringify({ t: 'roster', l: list, beaconIds: [] });
     for (const p of this.players.values()) if (p.ws && p.ws.readyState === 1) p.ws.send(msg);

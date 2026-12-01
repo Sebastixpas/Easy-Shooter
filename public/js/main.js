@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {
   initWorld, terrainHeight, moveCharacter, raycast, rayPlayer, rayVehicle, collideCircle, dirFromAngles, FLAGS, BASES,
 } from '/shared/world.js';
-import { PL, TEAMS, RESPAWN_TIME, MAP_SEED, MAP_LIMIT, SNAP_RATE, TICKETS } from '/shared/constants.js';
+import { PL, TEAMS, SNAP_RATE } from '/shared/constants.js';
 import { WEAPONS, CLASSES, SIGHTS, VEHICLES, GADGETS, attachMods, weaponLabel } from '/shared/weapons.js';
 import * as R from './render.js';
 import { makeSoldier, animateSoldier, makeVehicle, makeBeacon, textSprite, M } from './models.js';
@@ -27,11 +27,11 @@ const saveSettings = () => { try { localStorage.setItem('ldf_settings', JSON.str
 
 // ------------------------------------------------------------------ estado
 const S = {
-  ws: null, id: -1, team: 0, name: '', joined: false,
+  ws: null, id: -1, team: 0, name: '', joined: false, w: null, map: null, mode: null, ticketMax: 300, room: null, pendingResult: null,
   alive: false, hp: 100, sq: 0, prot: false,
   me: { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, onGround: true, yaw: 0, pitch: 0, crouch: false, sprint: false },
   lo: null, ads: 0, vehicle: null, myVeh: null, camYaw: 0, camPitch: 0.1,
-  remotes: new Map(), vehs: new Map(), roster: new Map(), flags: FLAGS.map(() => [-1, 0]), tickets: [TICKETS, TICKETS],
+  remotes: new Map(), vehs: new Map(), roster: new Map(), flags: [], tickets: [300, 300],
   serverOffset: null, deadAt: 0, deadUntilLocal: 0, killerPos: null, roundOver: false,
   lastSend: 0, beacon: null, beaconMesh: null, shake: 0, lastSnapAt: 0, deadRemain: 0, cannonCd: 0,
   you: [100, 0, 2, 0, 0, 0],
@@ -41,12 +41,9 @@ const W = { slots: {}, cur: 'primary', reloadUntil: 0, nextShot: 0, needRelease:
 // ------------------------------------------------------------------ inicio
 const canvas = $('c');
 R.initRender(canvas, settings.quality);
-const MAP = initWorld(MAP_SEED);
-R.buildWorld(MAP);
-H.buildStaticMap(MAP);
 A.setVolume(settings.vol);
 setAdsToggle(settings.adsToggle);
-$('loading').classList.add('hidden');
+$('loading')?.classList.add('hidden');
 
 initInput(canvas, {
   requestLock: () => { if (S.alive) canvas.requestPointerLock(); },
@@ -54,28 +51,56 @@ initInput(canvas, {
   onPause: () => showPause(true),
 });
 
-$('nameIn').value = (() => { try { return localStorage.getItem('ldf_name') || ''; } catch { return ''; } })();
-$('playBtn').onclick = () => {
-  const name = $('nameIn').value.trim() || 'Soldado' + Math.floor(Math.random() * 900 + 100);
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const qs = new URLSearchParams(location.search);
+if ($('nameIn')) $('nameIn').value = lsGet('ldf_name') || lsGet('es_name') || '';
+
+// Arranque de la partida (botón JUGAR, evento es:play o autoplay)
+function startPlay(name, room) {
+  if (S.ws && S.ws.readyState <= 1) return;     // ya conectando / conectado
+  name = String(name || '').trim().slice(0, 16) || 'Soldado' + Math.floor(Math.random() * 900 + 100);
   try { localStorage.setItem('ldf_name', name); } catch {}
   A.initAudio();
   if (isTouch) {
     try { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } catch {}
   }
-  connect(name);
-};
-$('nameIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('playBtn').click(); });
+  connect(name, room || qs.get('room') || '');
+}
+if ($('playBtn')) {
+  $('playBtn').onclick = () => startPlay($('nameIn')?.value, '');
+  $('nameIn')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('playBtn').click(); });
+}
+window.addEventListener('es:play', (e) => { const d = e.detail || {}; startPlay(d.name, d.room); });
+{
+  let auto = qs.get('autoplay') === '1';
+  try { if (sessionStorage.getItem('es_autoplay')) auto = true; } catch {}
+  if (auto) {
+    const nm = lsGet('es_name') || 'Soldado' + Math.floor(Math.random() * 900 + 100);
+    setTimeout(() => startPlay(nm, qs.get('room') || ''), 0);
+  }
+}
 
-function connect(name) {
-  $('loginMsg').textContent = 'Conectando…';
+function loginMsg(text) {
+  if ($('loginMsg')) $('loginMsg').textContent = text;
+  else if (text && !/^Conectando/.test(text)) { alert(text); location.href = '/'; }
+}
+function connect(name, room) {
+  loginMsg('Conectando…');
+  S.name = name;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const ws = new WebSocket(`${proto}//${location.host}`);
+  const ws = new WebSocket(`${proto}//${location.host}/${room ? '?room=' + encodeURIComponent(room) : ''}`);
   S.ws = ws;
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'join', name }));
+  ws.onopen = () => {
+    const token = lsGet('es_token');
+    const j = { t: 'join', name };
+    if (token) j.token = token;
+    ws.send(JSON.stringify(j));
+  };
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
   ws.onclose = () => {
+    if (S.dup) return;
     if (S.joined) { alert('Se perdió la conexión con el servidor.'); location.reload(); }
-    else $('loginMsg').textContent = 'No se pudo conectar al servidor.';
+    else loginMsg('No se pudo conectar al servidor.');
   };
 }
 const send = (o) => { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(o)); };
@@ -99,8 +124,17 @@ $('deployBtn').onclick = () => {
   if (!isTouch) canvas.requestPointerLock();
 };
 $('teamBtn').onclick = () => send({ t: 'team' });
+function ensurePauseInfo() {
+  if ($('x-pauseinfo')) return;
+  const t = document.querySelector('#pause .pTitle'); if (!t) return;
+  const d = document.createElement('div'); d.id = 'x-pauseinfo'; d.className = 'x-pauseinfo';
+  d.style.cssText = 'text-align:center;font-size:12px;color:var(--dim);letter-spacing:.1em;text-transform:uppercase';
+  t.after(d);
+  d.textContent = S.map ? `${S.map.name} · ${S.mode?.name || ''}${S.room ? ' · Sala ' + (S.room.name || S.room.id) : ''}` : '';
+}
 function showPause(v) {
-  if (v && (!S.alive || H.deployOpen())) return;
+  if (v && (!S.alive || H.deployOpen() || !$('roundEnd').classList.contains('hidden'))) return;
+  ensurePauseInfo();
   $('pause').classList.toggle('hidden', !v);
   setEnabled(!v && S.alive);
 }
@@ -139,15 +173,64 @@ window.addEventListener('resize', checkRotate); checkRotate();
 function playerName(id) { return S.roster.get(id)?.name || (id === S.id ? S.name : '?'); }
 function rosterInfo(id) { const r = S.roster.get(id); return r ? { id, name: r.name, team: r.team } : { id, name: '?', team: 0 }; }
 
+// Construye (o reconstruye) el mundo de la sala y reinicia el estado local dependiente del mapa
+function setRoom(map, mode, ticketMax) {
+  clearWorldState();
+  const w = initWorld(map.id, map.layout, map.vehiclePlan);
+  S.w = w; S.map = map; S.mode = mode; S.ticketMax = ticketMax || mode?.tickets || 300;
+  R.applyTheme(w.theme);
+  R.buildWorld(w);
+  H.buildStaticMap(w);
+  S.flags = w.flags.map(() => [-1, 0]);
+  H.setRoomInfo({ map, mode, ticketMax: S.ticketMax, hasFlags: !!mode?.flags && w.flags.length > 0, room: S.room?.name || S.room?.id || '' });
+  H.setTickets(S.tickets, S.ticketMax);
+}
+function clearWorldState() {
+  S.pendingResult = null;
+  for (const r of S.remotes.values()) removeRemote(r);
+  S.remotes.clear();
+  for (const v of S.vehs.values()) R.scene.remove(v.parts.group);
+  S.vehs.clear();
+  S.vehicle = null; S.myVeh = null; A.setEngine(false);
+  S.beacon = null; removeBeacon();
+  S.alive = false; S.flags = []; S.killerPos = null;
+  R.clearEffects(); R.destroyWorld();
+  $('tbSeat')?.classList.add('hidden');
+}
+
 function onMsg(m) {
   switch (m.t) {
     case 'welcome':
-      S.id = m.id; S.team = m.team; S.joined = true; S.name = $('nameIn').value.trim();
-      $('login').classList.add('hidden');
+      S.id = m.id; S.team = m.team; S.joined = true;
+      if (m.account?.username) S.name = m.account.username;
+      S.room = m.room || null;
+      setRoom(m.map, m.mode, m.ticketMax ?? m.mode?.tickets);
+      S.tickets = [m.tickets, m.tickets];
+      H.setAccount(m.account);
+      H.setUnlocked(m.unlocked);
+      $('login')?.classList.add('hidden');
       $('hud').classList.remove('hidden');
       openDeploy();
       break;
-    case 'full': $('loginMsg').textContent = 'El servidor está lleno.'; break;
+    case 'newmap':
+      S.alive = false;
+      setRoom(m.map, m.mode, m.ticketMax ?? m.mode?.tickets);
+      S.tickets = [m.tickets, m.tickets];
+      break;
+    case 'result':
+      S.pendingResult = m;
+      if (m.unlocked) H.setUnlocked(m.unlocked);
+      { const a = H.getAccount(); if (a) H.setAccount({ ...a, level: m.level, xp: m.xp, xpIntoLevel: m.xpIntoLevel, xpToNext: m.xpToNext, rank: m.rank, credits: m.credits }); }
+      if (!$('roundEnd').classList.contains('hidden')) H.showResult(m);
+      break;
+    case 'dup':
+      S.dup = true;
+      try { sessionStorage.removeItem('es_autoplay'); } catch {}
+      try { S.ws.close(); } catch {}
+      alert('Esta cuenta ya está conectada en la sala. Vuelves al menú.');
+      location.href = '/';
+      break;
+    case 'full': loginMsg('El servidor está lleno.'); break;
     case 'teamset': S.team = m.team; S.beacon = null; removeBeacon(); H.openDeploy(deployCtx()); H.notify(`Ahora estás en ${TEAMS[m.team].name}`); break;
     case 's': onSnap(m); break;
     case 'ev': for (const e of m.l) onEvent(e); break;
@@ -252,6 +335,7 @@ function switchTo(slot) {
 function serverNow() { return nowS() + (S.serverOffset || 0); }
 
 function onSnap(m) {
+  if (!S.w) return;
   const t = nowS();
   const off = m.tm - t;
   if (S.serverOffset === null || Math.abs(off - S.serverOffset) > 0.5) S.serverOffset = off;
@@ -302,8 +386,7 @@ function onSnap(m) {
   const alive = new Set();
   for (const [id, kind, x, y, z] of m.pr) { alive.add(id); R.syncProjectile(id, kind, x, y, z); }
   R.pruneProjectiles(alive);
-  H.setTickets(m.tk);
-  H.setFlagsHud(m.fl, S.team);
+  if (S.w) { H.setTickets(m.tk, S.ticketMax); H.setFlagsHud(m.fl, S.team); }
   if (H.deployOpen()) H.refreshDeploy(deployCtx());
 }
 
@@ -475,19 +558,16 @@ function onEvent(e) {
     case 'chat': { const r = S.roster.get(e.s); H.chatLine(r?.name || '?', r?.team ?? 0, e.m); break; }
     case 'end': {
       const won = e.w === S.team;
-      $('reTitle').textContent = won ? 'VICTORIA' : 'DERROTA';
-      $('reTitle').style.color = won ? 'var(--acc)' : 'var(--ru)';
-      $('reSub').textContent = `${TEAMS[e.w].name} gana la ronda · MVP: ${playerName(e.mvp)} · Nueva ronda en ${e.in} s`;
-      $('roundEnd').classList.remove('hidden');
       H.renderScoreboard(S.roster, S.id, false);
-      const top = [...S.roster.values()].sort((a, b) => b.score - a.score).slice(0, 5);
-      $('reBoard').innerHTML = top.map((p, i) => `<div><span class="c${p.team}">${i + 1}. ${H.esc(p.name)}</span> — ${p.score} pts · ${p.kills}/${p.deaths}</div>`).join('');
+      H.showRoundEnd({ won, teamName: TEAMS[e.w]?.name || '?', mvp: playerName(e.mvp), secs: e.in, next: e.next, roster: S.roster, myId: S.id });
+      if (S.pendingResult) H.showResult(S.pendingResult);
       setEnabled(false); I.fire = false;
+      $('pause').classList.add('hidden');
       if (document.pointerLockElement) document.exitPointerLock();
       break;
     }
     case 'round':
-      $('roundEnd').classList.add('hidden');
+      H.hideRoundEnd(); S.pendingResult = null;
       S.alive = false; S.beacon = null; removeBeacon();
       exitVehicleLocal();
       openDeploy();
@@ -534,7 +614,7 @@ function nearestEnterable() {
     const def = VEHICLES[v.type];
     const d = Math.hypot(v.cur.x - S.me.x, v.cur.z - S.me.z);
     if (d > def.radius + 3.2 || d >= bd) continue;
-    const free = v.seats.findIndex((s) => s < 0);
+    const free = v.seats.findIndex((s, i) => s < 0 && (i !== 0 || H.canDrive(v.type)));
     if (free < 0) continue;
     const occupied = v.seats.some((s) => s >= 0);
     if (occupied && v.team !== S.team) continue;
@@ -571,7 +651,8 @@ function updateDriver(dt, t) {
     const dx = s.x - o.cur.x, dz = s.z - o.cur.z, d = Math.hypot(dx, dz), min = def.radius * 0.8 + od.radius * 0.8;
     if (d < min && d > 0.01) { s.x += dx / d * (min - d); s.z += dz / d * (min - d); v.speed *= 0.6; }
   }
-  v.x = clamp(s.x, -MAP_LIMIT, MAP_LIMIT); v.z = clamp(s.z, -MAP_LIMIT, MAP_LIMIT);
+  const lim = S.w.limit;
+  v.x = clamp(s.x, -lim, lim); v.z = clamp(s.z, -lim, lim);
   const rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw);
   const hF = terrainHeight(v.x + fx * def.hz, v.z + fz * def.hz), hB = terrainHeight(v.x - fx * def.hz, v.z - fz * def.hz);
   const hR = terrainHeight(v.x + rx * def.hx, v.z + rz * def.hx), hL = terrainHeight(v.x - rx * def.hx, v.z - rz * def.hx);
@@ -824,7 +905,8 @@ function updateCamera(dt, t, zoom) {
       cam.lookAt(k[0], k[1] + 1.2, k[2]);
     } else {
       const a = t * 0.04;
-      cam.position.set(Math.cos(a) * 140, 70, Math.sin(a) * 140);
+      const rad = S.w ? S.w.limit * 0.7 : 140;
+      cam.position.set(Math.cos(a) * rad, 70, Math.sin(a) * rad);
       cam.lookAt(0, 0, 0);
     }
     cam.fov = 70;
@@ -1007,6 +1089,7 @@ function frame() {
   R.updateEffects(dt);
   if (S.beaconMesh) S.beaconMesh.userData.light.visible = Math.sin(t * 6) > 0;
   updateCamera(dt, t, zoom);
+  R.updateAmbient(dt, t);
   R.updateViewmodel(dt);
   updateHud(t, zoom);
   syncAdsButton();
@@ -1017,4 +1100,4 @@ function r3(v) { return Math.round(v * 1000) / 1000; }
 requestAnimationFrame(frame);
 
 // Exponer para depuración
-window.__ldf = { S, W, send };
+window.__ldf = { S, W, send, onMsg };

@@ -2,25 +2,29 @@
 
 Shooter multijugador estilo Battlefield 4 para **navegador**: se juega en **PC y celular** desde un link, sin instalar nada.
 
-- **Modo Dominación**: 3 banderas (A, B, C), 300 tickets por equipo. Si un equipo tiene la mayoría de banderas, al otro se le descuentan tickets, y cada muerte resta 1.
+- **5 mapas** (Colinas del Valle, Dunas de Sirocco, Paso Nevado, Distrito Cero —ciudad—, Puerto Industrial), cada uno con **4 variantes de tamaño**.
+- **4 modos**: Conquista pequeña (3 banderas), Conquista grande (5 banderas, muchos vehículos), Dominación (zona compacta, captura rápida, sin vehículos) y Combate por equipos (sin banderas, 75 bajas).
+- **Portada web** con servidores en vivo y los **perfiles públicos de todos los jugadores** registrados (búsqueda, ranking, estadísticas). Registro por **correo electrónico**.
+- **Cuentas, nivel y rangos** estilo Battlefield: XP por partida, 100 niveles, armas/accesorios/vehículos que se desbloquean al subir, loadouts guardados y ranking. Base de datos SQLite.
+- **Salas**: cada sala es una partida independiente que rota de mapa al terminar la ronda.
 - **2 equipos** (EE.UU. contra RUSIA) con **bots** que rellenan los huecos: capturan banderas, se cubren, disparan, y los ingenieros lanzan cohetes a los vehículos.
 - **4 clases**: Asalto (botiquín), Ingeniero (lanzacohetes RL-7), Apoyo (caja de munición), Reconocimiento (baliza para reaparecer).
 - **10 armas** más el lanzacohetes y la ametralladora montada: 2 fusiles de asalto, carabina, subfusil, ametralladora ligera, escopeta, tirador designado, francotirador, pistola y revólver.
 - **Accesorios**: 5 miras (hierro, punto rojo, holográfica, ACOG 4x, 8x), 4 opciones de cañón (silenciador, compensador, cañón pesado) y 4 empuñaduras. Cada una cambia el retroceso, la dispersión, el alcance o el daño.
-- **Vehículos**: 1 tanque y 2 jeeps por equipo, con 2 asientos (conductor y ametrallador). El tanque tiene cañón con recarga. Se puede atropellar, los vehículos se reparan solos y reaparecen a los 25 s de ser destruidos.
+- **Vehículos** (según el modo): hasta 2 tanques y 3 jeeps por equipo, con 2 asientos (conductor y ametrallador). El tanque tiene cañón con recarga. Se puede atropellar, los vehículos se reparan solos y reaparecen a los 25 s de ser destruidos.
 - Daño con caída por distancia, disparos a la cabeza, granadas, explosiones con daño en área, regeneración de vida, protección al aparecer, enemigos marcados en el minimapa cuando disparan, killfeed, marcador, chat.
 - El **servidor tiene la autoridad**: valida movimiento, cadencia, línea de visión de cada impacto, munición de explosivos, capturas y tickets.
 - Gráficos low-poly con 3 niveles de calidad. En "Baja" corre en celulares modestos.
 
 ## Requisitos
-- **Node.js 18 o superior**
+- **Node.js 22.13 o superior** (usa el SQLite integrado, no hay que instalar nada más)
 
 ## Jugar en tu PC / red local
 ```bash
 npm install
 npm start
 ```
-Abre `http://localhost:3000`.
+Abre `http://localhost:3000` (portada, cuentas y servidores). El juego está en `/play.html`.
 
 **Desde el celular, conectado al mismo WiFi:** busca la IP local de tu PC (`ipconfig` en Windows, `ip a` en Linux/Mac) y abre `http://192.168.X.X:3000` en el navegador del celular. Ponlo en horizontal.
 
@@ -28,9 +32,11 @@ Abre `http://localhost:3000`.
 | Variable | Por defecto | Qué hace |
 |---|---|---|
 | `PORT` | 3000 | Puerto HTTP/WebSocket |
-| `BOTS` | 8 | Bots por equipo (se quita uno por cada humano de ese equipo). `0` = sin bots |
+| `BOTS` | según el modo | Bots por equipo (se quita uno por cada humano de ese equipo). `0` = sin bots |
 | `BOT_SKILL` | 0.8 | Puntería de los bots (0.3 fácil … 1.2 difícil) |
-| `MAX_PLAYERS` | 32 | Máximo de jugadores humanos |
+| `MAX_PLAYERS` | según el modo | Máximo de jugadores humanos por sala |
+| `DB_PATH` | `data/easy-shooter.db` | Archivo de la base de datos de cuentas |
+| `GUEST_UNLOCK_ALL` | 0 | `1` = los invitados tienen todo desbloqueado |
 
 Ejemplo: `BOTS=10 BOT_SKILL=1 npm start` (en Windows PowerShell: `$env:BOTS=10; npm start`).
 
@@ -68,8 +74,8 @@ Luego ejecuta `sudo certbot --nginx -d juego.tudominio.com`.
 
 ### Opción B: Docker
 ```bash
-docker build -t linea-de-fuego .
-docker run -d -p 3000:3000 -e BOTS=8 --restart unless-stopped linea-de-fuego
+docker build -t easy-shooter .
+docker run -d -p 3000:3000 -v easy-shooter-data:/app/data --restart unless-stopped easy-shooter
 ```
 
 ### Opción C: hosting tipo PaaS (Render, Railway, Fly.io…)
@@ -84,20 +90,24 @@ Crea un "Web Service" de Node con build `npm install` y start `npm start`. El se
 
 ## Estructura del código
 ```
-server/index.js    Servidor HTTP y WebSocket
-server/game.js     Lógica de la partida (autoritativa): banderas, tickets, daño, vehículos, proyectiles
+server/index.js    Servidor HTTP (web + API) y WebSocket
+server/rooms.js    Salas: cada una con su modo y rotación de mapas
+server/game.js     Lógica de la partida (autoritativa): banderas, tickets, daño, vehículos, XP
 server/bots.js     Inteligencia de los bots
+server/api.js      API REST de cuentas, perfil, catálogo, loadouts, ranking y servidores
+server/db/         Base de datos SQLite: esquema, catálogo de armas/accesorios/vehículos, auth, progresión
 shared/            Código común a cliente y servidor
-  constants.js     Velocidades, tickets, tiempos
+  constants.js     Velocidades, tiempos
   weapons.js       Armas, accesorios, clases, vehículos, proyectiles  ← aquí se ajusta el balance
-  world.js         Terreno, mapa procedural, colisiones y raycasts
-public/            Cliente (Three.js)
-  js/main.js       Bucle del juego, red, movimiento, disparo, vehículos
-  js/render.js     Escena, mundo 3D, efectos, arma en primera persona
-  js/models.js     Modelos low-poly de soldados, armas y vehículos
-  js/hud.js        HUD, minimapa, marcador y menú de despliegue
-  js/input.js      Teclado, ratón y controles táctiles
-  js/audio.js      Sonidos sintetizados
+  progression.js   Curva de XP, rangos y qué se desbloquea en cada nivel
+  maps.js          Los 5 mapas: tema visual, terreno y banderas de cada variante
+  modes.js         Los 4 modos de juego
+  world.js         Generador de mundo, colisiones y raycasts
+public/index.html  Portada: servidores, perfiles de jugadores, registro/inicio de sesión (site.js, site.css)
+public/play.html   El juego (Three.js)
+public/js/         Cliente del juego
+test/              Pruebas (npm test)
+docs/SERVER.md     Esquema de la base de datos y endpoints de la API
 ```
 
 ### Añadir un arma
@@ -105,11 +115,12 @@ public/            Cliente (Three.js)
 2. Ponla en la lista `primaries` de una clase en `CLASSES`.
 3. Elige un `model` de los que ya existen (`ar`, `carbine`, `smg`, `lmg`, `shotgun`, `dmr`, `sniper`, `pistol`, `revolver`) o crea uno nuevo en `public/js/models.js`, dentro de `makeGun`.
 
-### Cambiar el mapa
-El mapa se genera con una semilla (`MAP_SEED` en `shared/constants.js`) y las posiciones de `FLAGS` y `BASES` en `shared/world.js`. Si cambias la semilla, sale otro reparto de edificios, rocas y árboles.
+### Añadir un mapa o un modo
+- **Mapa**: agrega una entrada en `shared/maps.js` (semilla, forma del terreno, colores, cantidad de edificios/árboles y posición de banderas por variante) y ponlo en `MAP_ORDER`. El generador está en `shared/world.js` (`style`: `town`, `urban` o `port`).
+- **Modo**: agrégalo en `shared/modes.js` (variante de mapa, tickets, vehículos, velocidad de captura) y úsalo en una sala de `server/rooms.js`.
 
 ## Ideas para siguientes versiones
-Helicópteros, escuadras con aparición sobre un compañero, más mapas y modos (Conquista, Asalto), destrucción de edificios, progresión y desbloqueos, salas y selección de servidor, compensación de lag en los impactos.
+Helicópteros, escuadras con aparición sobre un compañero, modo Asalto, destrucción de edificios, compensación de lag en los impactos, y la **app de escritorio/móvil** con intro, inicio de sesión, zona de servidores, ajustes y personalización de clases.
 
 
 ## Contribuir

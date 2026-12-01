@@ -55,6 +55,21 @@ function minDist(f, list) { return Math.min(...list.map((o) => Math.hypot(o.x - 
 
 function pickGoal(g, p) {
   const B = p.brain;
+  if (!g.flags.length) {
+    // Sin banderas (combate por equipos): buscar al enemigo más cercano o patrullar la zona central
+    B.flag = null;
+    const foes = [...g.players.values()].filter((e) => e.alive && e.team !== p.team && !e.vehicle);
+    if (foes.length && Math.random() < 0.8) {
+      foes.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+      const e = Math.random() < 0.6 ? foes[0] : foes[Math.floor(Math.random() * foes.length)];
+      const a = Math.random() * Math.PI * 2, r = 6 + Math.random() * 10;
+      B.goal = { x: e.x + Math.cos(a) * r, z: e.z + Math.sin(a) * r };
+    } else {
+      const lim = g.world.limit - 30;
+      B.goal = { x: (Math.random() * 2 - 1) * lim * 0.7, z: (Math.random() * 2 - 1) * lim * 0.7 };
+    }
+    return;
+  }
   const notOwned = g.flags.filter((f) => f.owner !== p.team);
   let f;
   if (notOwned.length) {
@@ -117,6 +132,7 @@ function think(g, p, t) {
   if (!B.goal) pickGoal(g, p);
   const f = g.flags.find((fl) => fl.id === B.flag);
   if (f && f.owner === p.team && Math.abs(f.v) >= 0.999 && Math.random() < 0.3) pickGoal(g, p);
+  if (B.flag && !f) pickGoal(g, p);
 }
 
 function fire(g, p, e, t) {
@@ -210,6 +226,7 @@ export function updateBot(g, p, dt, t) {
     if (!B.goal) pickGoal(g, p);
     const dx = B.goal.x - p.x, dz = B.goal.z - p.z;
     const d = Math.hypot(dx, dz);
+    if (!g.flags.length && t > (B.goalAt || 0) + 6) { B.goalAt = t; pickGoal(g, p); }
     if (d < 2.5) {
       const f = g.flags.find((fl) => fl.id === B.flag);
       if (f && f.owner !== p.team) {

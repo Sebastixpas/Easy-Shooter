@@ -1,16 +1,23 @@
-// Mundo compartido: terreno, mapa procedural determinista, colisiones y raycasts.
-import { MAP_LIMIT, STEP, PL } from './constants.js';
+// Mundo compartido: terreno, mapas procedurales deterministas (5 mapas × 4 variantes), colisiones y raycasts.
+//
+// Un "mundo" se crea con createWorld(mapId, layout, vehiclePlan). Cliente y servidor generan
+// exactamente lo mismo a partir de (mapId, layout). Las funciones de física/raycast usan el mundo
+// ACTIVO (activateWorld): el servidor lo cambia antes de simular cada sala, el cliente solo tiene uno.
+import { STEP, PL } from './constants.js';
+import { getMapDef } from './maps.js';
 
-export const FLAGS = [
-  { id: 'A', x: -105, z: -12, r: 12 },
-  { id: 'B', x: 0, z: 14, r: 14 },
-  { id: 'C', x: 105, z: -6, r: 12 },
-];
-// yaw: dirección hacia donde mira el equipo al aparecer (adelante = (-sin, -cos))
-export const BASES = [
-  { x: 0, z: -165, yaw: Math.PI },
-  { x: 0, z: 165, yaw: 0 },
-];
+// Mundo activo + vistas "vivas" (live bindings) de banderas y bases
+let W = null;
+export let FLAGS = [];
+export let BASES = [];
+
+// Plazas de vehículos por equipo, relativas a la base (dx, dz en dirección al centro = s)
+const VEHICLE_PLANS = {
+  none: [],
+  std: [['tank', 14, 6], ['jeep', -12, 6], ['jeep', -19, 6]],
+  heavy: [['tank', 14, 6], ['tank', 25, 6], ['jeep', -12, 6], ['jeep', -19, 6], ['jeep', -26, 6]],
+};
+const LAYOUT_SALT = { large: 1, small: 2, dom: 3, tdm: 4 };
 
 export function rng(seed) {
   return function () {
@@ -24,23 +31,27 @@ export function rng(seed) {
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
-function rawHeight(x, z) {
-  return 7 * Math.sin(x * 0.012 + 0.5) * Math.cos(z * 0.010 - 0.3)
-    + 3.2 * Math.sin(x * 0.029 + 1.3) * Math.sin(z * 0.033 + 0.4)
+// ---------------------------------------------------------------- terreno
+function rawHeight(x, z, T) {
+  const f = T.freq;
+  let h = 7 * Math.sin(x * 0.012 * f + 0.5) * Math.cos(z * 0.010 * f - 0.3)
+    + 3.2 * Math.sin(x * 0.029 * f + 1.3) * Math.sin(z * 0.033 * f + 0.4)
     + 1.1 * Math.sin(x * 0.083 + z * 0.061)
     + 0.6 * Math.cos(x * 0.13 - z * 0.11);
+  h *= T.scale;
+  if (T.ridge) {
+    const r = 1 - Math.abs(Math.sin(x * 0.021 * f + 1.7 + Math.sin(z * 0.013) * 1.5) * Math.cos(z * 0.017 * f + 0.6));
+    h += T.ridge * r * r;
+  }
+  if (T.dune) h += T.dune * (0.5 + 0.5 * Math.sin(x * 0.045 + 2.2 * Math.sin(z * 0.017 + 0.4)));
+  return h;
 }
 
-const FLAT = [
-  ...FLAGS.map((f) => ({ x: f.x, z: f.z, r0: 22, r1: 44 })),
-  ...BASES.map((b) => ({ x: b.x, z: b.z, r0: 34, r1: 62 })),
-];
-for (const f of FLAT) f.h = rawHeight(f.x, f.z);
-
 export function terrainHeight(x, z) {
-  let h = rawHeight(x, z);
-  for (let i = 0; i < FLAT.length; i++) {
-    const p = FLAT[i];
+  const T = W.T, flat = W.flat;
+  let h = rawHeight(x, z, T);
+  for (let i = 0; i < flat.length; i++) {
+    const p = flat[i];
     const dx = x - p.x, dz = z - p.z, d2 = dx * dx + dz * dz;
     if (d2 < p.r1 * p.r1) {
       const d = Math.sqrt(d2);
@@ -48,23 +59,24 @@ export function terrainHeight(x, z) {
       h = p.h + (h - p.h) * f;
     }
   }
-  const e = Math.max(Math.abs(x), Math.abs(z)) - 172;
-  if (e > 0) h += e * e * 0.05;
+  const e = Math.max(Math.abs(x), Math.abs(z)) - (W.limit - 16);
+  if (e > 0) h += e * e * T.edge;
   return h;
 }
 
-// ---------------------------------------------------------------- mapa
-const BLD_COLORS = [0xcab79a, 0xb9a88c, 0x9c8f7c, 0xd6cbb5, 0x8d8273, 0xa89580];
-const ROCK_COLORS = [0x7c7c78, 0x8b8a84, 0x6e6d68, 0x928d82];
-
-function buildMap(seed) {
-  const R = rng(seed);
+// ---------------------------------------------------------------- generación del mapa
+function buildMap(w) {
+  const def = w.def, L = def.layouts[w.layout], props = def.props, theme = def.theme;
+  const R = rng(def.seed * 7 + (LAYOUT_SALT[w.layout] || 0) * 10007);
   const rr = (a, b) => a + R() * (b - a);
   const pick = (arr) => arr[Math.floor(R() * arr.length)];
-  const boxes = [];
-  const foot = [];
-  const clearZones = [];
-  const vehicleSpawns = [];
+  const limit = L.limit;
+  const af = (limit / 188) * (limit / 188); // factor de área respecto al mapa clásico
+  const N = (n) => Math.max(1, Math.round(n * af));
+  const boxes = [], foot = [], clearZones = [], vehicleSpawns = [];
+  const flags = L.flags, bases = L.bases;
+  // Sin banderas (combate por equipos): "centros" de acción para colocar pueblos y cobertura
+  const hubs = flags.length ? flags : [{ id: '', x: 0, z: 0, r: 14 }, { id: '', x: -46, z: 12, r: 10 }, { id: '', x: 46, z: -12, r: 10 }];
 
   const overlaps = (x0, x1, z0, z1, m) => {
     for (const f of foot) if (x0 - m < f.x1 && x1 + m > f.x0 && z0 - m < f.z1 && z1 + m > f.z0) return true;
@@ -74,8 +86,15 @@ function buildMap(seed) {
     for (const c of clearZones) if (Math.hypot(x - c.x, z - c.z) < c.r + pad) return true;
     return false;
   };
-  function add(cx, cz, w, d, h, c, k, sink = 0.6, reserve = true) {
-    const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
+  const rectInClear = (x0, x1, z0, z1, pad) => {
+    for (const c of clearZones) {
+      const nx = clamp(c.x, x0, x1), nz = clamp(c.z, z0, z1);
+      if (Math.hypot(nx - c.x, nz - c.z) < c.r + pad) return true;
+    }
+    return false;
+  };
+  function add(cx, cz, wd, d, h, c, k, sink = 0.6, reserve = true) {
+    const x0 = cx - wd / 2, x1 = cx + wd / 2, z0 = cz - d / 2, z1 = cz + d / 2;
     const hs = [terrainHeight(x0, z0), terrainHeight(x1, z0), terrainHeight(x0, z1), terrainHeight(x1, z1), terrainHeight(cx, cz)];
     const lo = Math.min(...hs), hi = Math.max(...hs);
     const b = { x0, x1, z0, z1, y0: lo - sink, y1: hi + h, c, k };
@@ -84,18 +103,15 @@ function buildMap(seed) {
     return b;
   }
 
-  // Bases
+  // ---- Bases + vehículos
+  const plan = VEHICLE_PLANS[w.vehiclePlan] || [];
   for (let t = 0; t < 2; t++) {
-    const B = BASES[t];
+    const B = bases[t];
     const s = t === 0 ? 1 : -1; // hacia el centro del mapa
     clearZones.push({ x: B.x, z: B.z, r: 36 });
-    const pads = [
-      { type: 'tank', x: B.x + 14 * s, z: B.z + 6 * s },
-      { type: 'jeep', x: B.x - 12 * s, z: B.z + 6 * s },
-      { type: 'jeep', x: B.x - 19 * s, z: B.z + 6 * s },
-    ];
-    for (const p of pads) {
-      vehicleSpawns.push({ type: p.type, team: t, x: p.x, z: p.z, yaw: B.yaw });
+    for (const [type, dx, dz] of plan) {
+      const p = { x: B.x + dx * s, z: B.z + dz * s };
+      vehicleSpawns.push({ type, team: t, x: p.x, z: p.z, yaw: B.yaw });
       foot.push({ x0: p.x - 4, x1: p.x + 4, z0: p.z - 5, z1: p.z + 5 });
     }
     add(B.x - 40, B.z - 4 * s, 16, 12, 8, 0x7d7f78, 'hangar');
@@ -106,109 +122,229 @@ function buildMap(seed) {
       add(B.x + i * 9, B.z + 26 * s, 5, 1, 1.15, 0x9b8a62, 'sand');
     }
   }
+  for (const F of hubs) clearZones.push({ x: F.x, z: F.z, r: F.r + 1 });
 
-  for (const F of FLAGS) clearZones.push({ x: F.x, z: F.z, r: F.r + 1 });
-
-  // Pueblos alrededor de cada bandera
-  for (const F of FLAGS) {
-    let placed = 0;
-    for (let a = 0; a < 120 && placed < 7; a++) {
-      const ang = R() * Math.PI * 2, dist = rr(18, 36);
-      const w = rr(6, 12), d = rr(6, 12);
-      const h = R() < 0.35 ? rr(7, 10) : rr(3.5, 5.5);
-      const cx = F.x + Math.cos(ang) * dist, cz = F.z + Math.sin(ang) * dist;
-      const nx = clamp(F.x, cx - w / 2, cx + w / 2), nz = clamp(F.z, cz - d / 2, cz + d / 2);
-      if (Math.hypot(nx - F.x, nz - F.z) < F.r + 4) continue;
-      if (overlaps(cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2, 4)) continue;
-      add(cx, cz, w, d, h, pick(BLD_COLORS), 'bld');
-      placed++;
-    }
-    // Cobertura cerca de la bandera
+  const scatterCover = (F) => {
     let cv = 0;
-    for (let a = 0; a < 80 && cv < 10; a++) {
+    const want = props.cover || 10;
+    for (let a = 0; a < 80 && cv < want; a++) {
       const ang = R() * Math.PI * 2, dist = rr(5, F.r + 4);
       const cx = F.x + Math.cos(ang) * dist, cz = F.z + Math.sin(ang) * dist;
       if (R() < 0.55) {
         const horiz = R() < 0.5;
-        const w = horiz ? 4 : 1, d = horiz ? 1 : 4;
-        if (overlaps(cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2, 1.2)) continue;
-        add(cx, cz, w, d, 1.15, 0x9b8a62, 'sand', 0.3);
+        const wd = horiz ? 4 : 1, d = horiz ? 1 : 4;
+        if (overlaps(cx - wd / 2, cx + wd / 2, cz - d / 2, cz + d / 2, 1.2)) continue;
+        add(cx, cz, wd, d, 1.15, 0x9b8a62, 'sand', 0.3);
       } else {
-        const s = 1.3;
-        if (overlaps(cx - s / 2, cx + s / 2, cz - s / 2, cz + s / 2, 1.2)) continue;
-        const b = add(cx, cz, s, s, s, 0x7a5f3a, 'crate', 0.2);
+        const sz = 1.3;
+        if (overlaps(cx - sz / 2, cx + sz / 2, cz - sz / 2, cz + sz / 2, 1.2)) continue;
+        const b = add(cx, cz, sz, sz, sz, 0x7a5f3a, 'crate', 0.2);
         if (R() < 0.4) boxes.push({ x0: b.x0 + 0.1, x1: b.x1 - 0.1, z0: b.z0 + 0.1, z1: b.z1 - 0.1, y0: b.y1, y1: b.y1 + 1.1, c: 0x6d5434, k: 'crate' });
       }
       cv++;
     }
+  };
+
+  // ---- Relleno según el estilo del mapa
+  if (def.style === 'town') {
+    for (const F of hubs) {
+      let placed = 0;
+      for (let a = 0; a < 120 && placed < (props.town || 7); a++) {
+        const ang = R() * Math.PI * 2, dist = rr(18, 36);
+        const wd = rr(6, 12), d = rr(6, 12);
+        const h = R() < 0.35 ? rr(7, 10) : rr(3.5, 5.5);
+        const cx = F.x + Math.cos(ang) * dist, cz = F.z + Math.sin(ang) * dist;
+        const nx = clamp(F.x, cx - wd / 2, cx + wd / 2), nz = clamp(F.z, cz - d / 2, cz + d / 2);
+        if (Math.hypot(nx - F.x, nz - F.z) < F.r + 4) continue;
+        if (Math.abs(cx) > limit - 22 || Math.abs(cz) > limit - 22) continue;
+        // no invadir las bases
+        if (rectInClear(cx - wd / 2, cx + wd / 2, cz - d / 2, cz + d / 2, 2) && !inHubClear(cx, cz, hubs)) continue;
+        if (overlaps(cx - wd / 2, cx + wd / 2, cz - d / 2, cz + d / 2, 4)) continue;
+        add(cx, cz, wd, d, h, pick(props.bldColors), 'bld');
+        placed++;
+      }
+      scatterCover(F);
+    }
+  } else if (def.style === 'urban') {
+    const S = theme.block, H = theme.blockHalf;
+    const span = Math.floor((limit - 24) / S);
+    for (let i = -span; i <= span; i++) {
+      for (let j = -span; j <= span; j++) {
+        const cx = i * S, cz = j * S;
+        if (Math.abs(cx) > limit - 26 || Math.abs(cz) > limit - 26) continue;
+        const park = R() < 0.1;
+        for (let lx = 0; lx < 2; lx++) {
+          for (let lz = 0; lz < 2; lz++) {
+            const ox = cx + (lx ? 0.5 : -0.5) * H + (lx ? 0.4 : -0.4);
+            const oz = cz + (lz ? 0.5 : -0.5) * H + (lz ? 0.4 : -0.4);
+            const wd = rr(7, H - 0.6), d = rr(7, H - 0.6);
+            if (park && R() < 0.85) continue;
+            if (R() < 0.12) continue;
+            if (rectInClear(ox - wd / 2, ox + wd / 2, oz - d / 2, oz + d / 2, 3)) continue;
+            if (overlaps(ox - wd / 2, ox + wd / 2, oz - d / 2, oz + d / 2, 1)) continue;
+            const tall = R() < 0.22;
+            const h = tall ? rr(20, 34) : R() < 0.5 ? rr(9, 16) : rr(5, 9);
+            add(ox, oz, wd, d, h, pick(props.bldColors), 'bld', 0.6);
+          }
+        }
+      }
+    }
+    // Coches abandonados en las calles
+    const carCols = [0x7a2f2f, 0x2f4a7a, 0x8a8a84, 0x3a3a3c, 0xb8a040, 0x4a6a4a];
+    let cars = 0;
+    for (let a = 0; a < 600 && cars < N(props.cover * 2.2); a++) {
+      const along = rr(-(limit - 30), limit - 30);
+      const street = (Math.floor(rr(-span, span)) + 0.5) * S;
+      const horiz = R() < 0.5;
+      const lat = rr(-3.5, 3.5);
+      const px = horiz ? along : street + lat, pz = horiz ? street + lat : along;
+      const cw = horiz ? 4.4 : 2.0, cd = horiz ? 2.0 : 4.4;
+      if (inClear(px, pz, 5)) continue;
+      if (overlaps(px - cw / 2, px + cw / 2, pz - cd / 2, pz + cd / 2, 1.4)) continue;
+      add(px, pz, cw, cd, 1.5, pick(carCols), 'car', 0.1);
+      cars++;
+    }
+    for (const F of hubs) scatterCover(F);
+  } else if (def.style === 'port') {
+    let groups = 0;
+    for (let a = 0; a < 900 && groups < N(26); a++) {
+      const x = rr(-(limit - 26), limit - 26), z = rr(-(limit - 46), limit - 46);
+      const horiz = R() < 0.5;
+      const n = 2 + Math.floor(R() * 4);
+      const len = R() < 0.7 ? 12 : 6, wdt = 2.6, gap = 0.5;
+      const total = n * wdt + (n - 1) * gap;
+      const bw = horiz ? len : total, bd = horiz ? total : len;
+      if (rectInClear(x - bw / 2, x + bw / 2, z - bd / 2, z + bd / 2, 4)) continue;
+      if (overlaps(x - bw / 2, x + bw / 2, z - bd / 2, z + bd / 2, 4.5)) continue;
+      for (let i = 0; i < n; i++) {
+        const off = -total / 2 + wdt / 2 + i * (wdt + gap);
+        const px = horiz ? x : x + off, pz = horiz ? z + off : z;
+        const cw = horiz ? len : wdt, cd = horiz ? wdt : len;
+        const levels = R() < 0.45 ? 1 : R() < 0.7 ? 2 : 3;
+        let b = add(px, pz, cw, cd, 2.6, pick(props.containerColors), 'container', 0.3);
+        for (let lv = 1; lv < levels; lv++) {
+          const nb = { x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, y0: b.y1, y1: b.y1 + 2.6, c: pick(props.containerColors), k: 'container' };
+          boxes.push(nb); b = nb;
+        }
+      }
+      groups++;
+    }
+    let wh = 0;
+    for (let a = 0; a < 300 && wh < N(5); a++) {
+      const x = rr(-(limit - 40), limit - 40), z = rr(-(limit - 60), limit - 60);
+      const horiz = R() < 0.5;
+      const wd = horiz ? rr(26, 34) : rr(14, 18), d = horiz ? rr(14, 18) : rr(26, 34);
+      if (rectInClear(x - wd / 2, x + wd / 2, z - d / 2, z + d / 2, 4)) continue;
+      if (overlaps(x - wd / 2, x + wd / 2, z - d / 2, z + d / 2, 7)) continue;
+      add(x, z, wd, d, rr(8, 11), pick(props.bldColors), 'hangar');
+      wh++;
+    }
+    // Grúas pórtico: dos patas y una viga (se puede pasar por debajo)
+    let cr = 0;
+    for (let a = 0; a < 200 && cr < N(3); a++) {
+      const x = rr(-(limit - 50), limit - 50), z = rr(-(limit - 70), limit - 70);
+      const span = 20;
+      if (rectInClear(x - span / 2 - 2, x + span / 2 + 2, z - 3, z + 3, 4)) continue;
+      if (overlaps(x - span / 2 - 2, x + span / 2 + 2, z - 3, z + 3, 3)) continue;
+      const l1 = add(x - span / 2, z, 1.8, 1.8, 24, 0xc2a23a, 'crane', 0.4);
+      add(x + span / 2, z, 1.8, 1.8, 24, 0xc2a23a, 'crane', 0.4);
+      boxes.push({ x0: x - span / 2 - 1, x1: x + span / 2 + 1, z0: z - 1.2, z1: z + 1.2, y0: l1.y1 - 3, y1: l1.y1, c: 0xc2a23a, k: 'crane' });
+      cr++;
+    }
+    for (const F of hubs) scatterCover(F);
   }
 
-  // Muros en ruinas
+  // ---- Muros en ruinas
   let walls = 0;
-  for (let a = 0; a < 200 && walls < 28; a++) {
-    const x = rr(-150, 150), z = rr(-115, 115);
+  for (let a = 0; a < 300 && walls < N(props.walls || 20); a++) {
+    const x = rr(-(limit - 30), limit - 30), z = rr(-(limit - 50), limit - 50);
     if (inClear(x, z, 8)) continue;
     const len = rr(4, 11), horiz = R() < 0.5;
-    const w = horiz ? len : 0.7, d = horiz ? 0.7 : len;
-    if (overlaps(x - w / 2, x + w / 2, z - d / 2, z + d / 2, 3)) continue;
-    add(x, z, w, d, rr(1.8, 3.2), 0x9d968a, 'wall', 0.4);
+    const wd = horiz ? len : 0.7, d = horiz ? 0.7 : len;
+    if (overlaps(x - wd / 2, x + wd / 2, z - d / 2, z + d / 2, 3)) continue;
+    add(x, z, wd, d, rr(1.8, 3.2), props.wallColor, 'wall', 0.4);
     walls++;
   }
-
-  // Rocas
+  // ---- Rocas
   let rocks = 0;
-  for (let a = 0; a < 400 && rocks < 70; a++) {
-    const x = rr(-172, 172), z = rr(-172, 172);
+  for (let a = 0; a < 600 && rocks < N(props.rocks || 40); a++) {
+    const x = rr(-(limit - 16), limit - 16), z = rr(-(limit - 16), limit - 16);
     if (inClear(x, z, 4)) continue;
-    const w = rr(1.4, 4.5), d = rr(1.4, 4.5);
-    if (overlaps(x - w / 2, x + w / 2, z - d / 2, z + d / 2, 1.5)) continue;
-    add(x, z, w, d, rr(0.8, 3), pick(ROCK_COLORS), 'rock', 0.4);
+    const wd = rr(1.4, 4.5), d = rr(1.4, 4.5);
+    if (overlaps(x - wd / 2, x + wd / 2, z - d / 2, z + d / 2, 1.5)) continue;
+    add(x, z, wd, d, rr(0.8, 3), pick(props.rockColors), 'rock', 0.4);
     rocks++;
   }
-
-  // Árboles (el tronco colisiona)
+  // ---- Árboles (el tronco colisiona)
   let trees = 0;
-  for (let a = 0; a < 900 && trees < 190; a++) {
-    const x = rr(-178, 178), z = rr(-178, 178);
+  for (let a = 0; a < 1800 && trees < N(props.trees || 100); a++) {
+    const x = rr(-(limit - 10), limit - 10), z = rr(-(limit - 10), limit - 10);
     if (inClear(x, z, 4)) continue;
-    let nearFlag = false;
-    for (const F of FLAGS) if (Math.hypot(x - F.x, z - F.z) < F.r + 6) nearFlag = true;
-    if (nearFlag) continue;
+    let near = false;
+    for (const F of hubs) if (Math.hypot(x - F.x, z - F.z) < F.r + 6) near = true;
+    if (near) continue;
     if (overlaps(x - 0.3, x + 0.3, z - 0.3, z + 0.3, 1.2)) continue;
-    add(x, z, 0.6, 0.6, rr(6, 11), 0x5a4330, 'tree', 0.3);
+    add(x, z, 0.6, 0.6, theme.treeShape === 'scrub' ? rr(2, 3.6) : rr(6, 11), theme.trunk, 'tree', 0.3);
     trees++;
   }
+  return { boxes, vehicleSpawns };
+}
 
-  return { boxes, vehicleSpawns, flags: FLAGS, bases: BASES };
+// ¿El punto está dentro de la zona libre de algún centro de acción (bandera)? Para pueblos alrededor de banderas.
+function inHubClear(x, z, hubs) {
+  for (const h of hubs) if (Math.hypot(x - h.x, z - h.z) < 42) return true;
+  return false;
 }
 
 // ---------------------------------------------------------------- grid espacial
-let MAP = null;
-let GRID = null;
-const CELL = 10, GOFF = 240, GN = 48;
+const CELL = 10, GOFF = 320, GN = 64;
 let stamp = 1;
-
 const cellIdx = (v) => clamp(Math.floor((v + GOFF) / CELL), 0, GN - 1);
 
-export function initWorld(seed) {
-  MAP = buildMap(seed);
-  GRID = new Array(GN * GN);
-  for (let i = 0; i < GRID.length; i++) GRID[i] = [];
-  for (const b of MAP.boxes) {
-    b._s = 0;
-    for (let cx = cellIdx(b.x0); cx <= cellIdx(b.x1); cx++)
-      for (let cz = cellIdx(b.z0); cz <= cellIdx(b.z1); cz++) GRID[cz * GN + cx].push(b);
+// Crea un mundo completo. layout: 'large' | 'small' | 'dom' | 'tdm'. vehiclePlan: 'none' | 'std' | 'heavy'.
+export function createWorld(mapId, layout = 'small', vehiclePlan = 'std') {
+  const def = getMapDef(mapId);
+  if (!def) throw new Error(`Mapa desconocido: ${mapId}`);
+  const L = def.layouts[layout];
+  if (!L) throw new Error(`Variante desconocida: ${layout}`);
+  const w = {
+    mapId, layout, vehiclePlan, def, theme: def.theme, style: def.style, limit: L.limit,
+    T: def.terrain, flags: L.flags, bases: L.bases, boxes: [], vehicleSpawns: [], grid: null, flat: [],
+  };
+  const prev = W;
+  W = w;
+  try {
+    for (const f of L.flags) w.flat.push({ x: f.x, z: f.z, r0: 22, r1: 44 });
+    if (!L.flags.length) for (const f of [{ x: 0, z: 0 }, { x: -46, z: 12 }, { x: 46, z: -12 }]) w.flat.push({ x: f.x, z: f.z, r0: 18, r1: 38 });
+    for (const b of L.bases) w.flat.push({ x: b.x, z: b.z, r0: 34, r1: 62 });
+    for (const f of w.flat) f.h = rawHeight(f.x, f.z, w.T);
+    const built = buildMap(w);
+    w.boxes = built.boxes; w.vehicleSpawns = built.vehicleSpawns;
+    w.grid = new Array(GN * GN);
+    for (let i = 0; i < w.grid.length; i++) w.grid[i] = [];
+    for (const b of w.boxes) {
+      b._s = 0;
+      for (let cx = cellIdx(b.x0); cx <= cellIdx(b.x1); cx++)
+        for (let cz = cellIdx(b.z0); cz <= cellIdx(b.z1); cz++) w.grid[cz * GN + cx].push(b);
+    }
+  } finally {
+    W = prev;
   }
-  return MAP;
+  return w;
 }
-export function getMap() { return MAP; }
+
+export function activateWorld(w) { W = w; FLAGS = w.flags; BASES = w.bases; return w; }
+export function initWorld(mapId, layout, vehiclePlan) { return activateWorld(createWorld(mapId, layout, vehiclePlan)); }
+export function getMap() { return W; }
+export function mapLimit() { return W.limit; }
 
 function forBoxesNear(x, z, r, fn) {
   const s = ++stamp;
+  const grid = W.grid;
   const x0 = cellIdx(x - r), x1 = cellIdx(x + r), z0 = cellIdx(z - r), z1 = cellIdx(z + r);
   for (let cz = z0; cz <= z1; cz++)
     for (let cx = x0; cx <= x1; cx++) {
-      const list = GRID[cz * GN + cx];
+      const list = grid[cz * GN + cx];
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
         if (b._s === s) continue;
@@ -270,8 +406,8 @@ export function moveCharacter(s, vx, vz, dt, r, h) {
     s.x += (vx * dt) / n; s.z += (vz * dt) / n;
     collideCircle(s, r, h);
   }
-  s.x = clamp(s.x, -MAP_LIMIT, MAP_LIMIT);
-  s.z = clamp(s.z, -MAP_LIMIT, MAP_LIMIT);
+  s.x = clamp(s.x, -W.limit, W.limit);
+  s.z = clamp(s.z, -W.limit, W.limit);
   s.vy -= PL.gravity * dt;
   if (s.vy < -40) s.vy = -40;
   s.y += s.vy * dt;
@@ -305,7 +441,7 @@ const inv = (v) => 1 / (Math.abs(v) < 1e-9 ? (v < 0 ? -1e-9 : 1e-9) : v);
 export function raycast(ox, oy, oz, dx, dy, dz, maxT, step = 1) {
   let best = maxT;
   const ix = inv(dx), iy = inv(dy), iz = inv(dz);
-  const boxes = MAP.boxes;
+  const boxes = W.boxes;
   for (let i = 0; i < boxes.length; i++) {
     const b = boxes[i];
     const t = slab(ox, oy, oz, ix, iy, iz, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1);

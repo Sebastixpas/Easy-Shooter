@@ -1,45 +1,114 @@
-// Interfaz: HUD, minimapa, marcador, menú de despliegue
+// Interfaz: HUD, minimapa, marcador, menú de despliegue, pantalla de fin de ronda
 import { WEAPONS, CLASSES, SECONDARIES, SIGHTS, BARRELS, GRIPS, GADGETS, VEHICLES, weaponLabel } from '/shared/weapons.js';
-import { TEAMS, TICKETS } from '/shared/constants.js';
+import { TEAMS } from '/shared/constants.js';
+import { unlockLevel, restrictLoadout, sightAllowed, xpForLevel } from '/shared/progression.js';
 
 const $ = (id) => document.getElementById(id);
 export { $ };
 let staticMap = null;
+let mapHalf = 200;               // metros representados a cada lado del centro en staticMap (400 px)
+const info = { mapName: '', modeName: '', ticketMax: 300, hasFlags: true, tdm: false, room: '' };
+const hex = (n) => '#' + (n & 0xffffff).toString(16).padStart(6, '0');
+const shadeHex = (n, k) => { const r = Math.min(255, ((n >> 16) & 255) * k), g = Math.min(255, ((n >> 8) & 255) * k), b = Math.min(255, (n & 255) * k); return `rgb(${r | 0},${g | 0},${b | 0})`; };
 
+// ------------------------------------------------------------------ estado de sala (mapa / modo / cuenta)
+let account = null;              // {username, level, xp, xpIntoLevel, xpToNext, rank, credits} | null
+let unlocked = null;             // null = sin restricciones; si no {level, weapons:Set, sights:Set, ...}
+
+export function setRoomInfo({ map, mode, ticketMax, hasFlags, room }) {
+  info.mapName = map?.name || ''; info.modeName = mode?.name || '';
+  info.ticketMax = ticketMax || mode?.tickets || 300;
+  info.hasFlags = !!hasFlags; info.tdm = !hasFlags; info.room = room || info.room;
+  resetFlagsHud();
+  mapInfoEl().textContent = `${info.mapName} · ${info.modeName}`;
+  const pi = $('x-pauseinfo'); if (pi) pi.textContent = `${info.mapName} · ${info.modeName}${info.room ? ' · Sala ' + info.room : ''}`;
+  const di = $('deployInfo'); if (di) di.textContent = `${info.mapName} · ${info.modeName}`;
+  for (const id of ['tkb0', 'tkb1']) { const b = $(id); if (b) b.style.width = '100%'; }
+}
+export function setAccount(a) { account = a || null; renderAccount(); }
+export function getAccount() { return account; }
+export function setUnlocked(u) {
+  if (!u) unlocked = null;
+  else unlocked = {
+    level: u.level || 1, weapons: new Set(u.weapons || []), sights: new Set(u.sights || []), barrels: new Set(u.barrels || []),
+    grips: new Set(u.grips || []), vehicles: new Set(u.vehicles || []),
+  };
+  normalizeSel();
+  if (deployCtx) renderDeploy();
+}
+export function canDrive(type) { return !unlocked || unlocked.vehicles.has(type); }
+
+function mapInfoEl() {
+  let el = $('x-mapinfo');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'x-mapinfo'; el.className = 'x-mapinfo';
+    el.style.cssText = 'position:absolute;left:10px;top:' + (window.matchMedia('(pointer: coarse)').matches ? '134px' : '186px') + ';font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.85;pointer-events:none';
+    ($('hud') || document.body).appendChild(el);
+  }
+  return el;
+}
+
+// ------------------------------------------------------------------ mapa estático (minimapa + despliegue)
 export function buildStaticMap(map) {
+  const th = map.theme, limit = map.limit;
+  mapHalf = limit + 12;
+  const k = 200 / mapHalf;                       // px por metro
+  const X = (x) => x * k + 200;
   const c = document.createElement('canvas');
   c.width = 400; c.height = 400;
   const g = c.getContext('2d');
-  g.fillStyle = '#3e4d33'; g.fillRect(0, 0, 400, 400);
-  // borde montañoso
-  g.fillStyle = '#5a5448';
-  g.fillRect(0, 0, 400, 28); g.fillRect(0, 372, 400, 28); g.fillRect(0, 0, 28, 400); g.fillRect(372, 0, 28, 400);
+  const ground = map.style === 'urban' ? th.asphalt ?? 0x4a4b4e : map.style === 'port' ? th.grassA : th.grassA;
+  g.fillStyle = shadeHex(ground, map.style === 'urban' ? 1 : 0.62); g.fillRect(0, 0, 400, 400);
+  if (map.style === 'urban') {
+    const S = th.block || 36, H = th.blockHalf || 12;
+    g.fillStyle = shadeHex(th.grassB, 0.8);
+    for (let x = -Math.ceil(limit / S) * S; x <= limit; x += S)
+      for (let z = -Math.ceil(limit / S) * S; z <= limit; z += S) g.fillRect(X(x - H), X(z - H), 2 * H * k, 2 * H * k);
+  }
+  // fuera del límite jugable
+  g.fillStyle = 'rgba(20,18,16,.62)';
+  const e = X(-limit), f = X(limit);
+  g.fillRect(0, 0, 400, e); g.fillRect(0, f, 400, 400 - f); g.fillRect(0, e, e, f - e); g.fillRect(f, e, 400 - f, f - e);
+  g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5; g.strokeRect(e, e, f - e, f - e);
+  const kindCol = { rock: '#6b6a63', sand: '#8f8160', crate: '#7a6040', wall: '#8d877c', car: '#a05a4a', container: '#b0563f', crane: '#c8a830', hangar: '#8c9096' };
   for (const b of map.boxes) {
-    if (b.k === 'tree') { g.fillStyle = '#2f4a2a'; g.beginPath(); g.arc(b.x0 + 200.3, b.z0 + 200.3, 2.2, 0, 6.3); g.fill(); continue; }
-    g.fillStyle = b.k === 'rock' ? '#6b6a63' : b.k === 'sand' ? '#8f8160' : b.k === 'crate' ? '#7a6040' : b.k === 'wall' ? '#8d877c' : '#b5ad9e';
-    g.fillRect(b.x0 + 200, b.z0 + 200, b.x1 - b.x0, b.z1 - b.z0);
+    if (b.k === 'tree') { g.fillStyle = shadeHex(th.leaf, 0.8); g.beginPath(); g.arc(X((b.x0 + b.x1) / 2), X((b.z0 + b.z1) / 2), Math.max(1.4, 2.2 * k), 0, 6.3); g.fill(); continue; }
+    g.fillStyle = kindCol[b.k] || (map.style === 'urban' ? shadeHex(b.c, 0.9) : '#b5ad9e');
+    g.fillRect(X(b.x0), X(b.z0), Math.max(1.2, (b.x1 - b.x0) * k), Math.max(1.2, (b.z1 - b.z0) * k));
   }
   for (const [i, b] of map.bases.entries()) {
     g.strokeStyle = i === 0 ? '#4f8ff7' : '#f05252'; g.lineWidth = 2;
-    g.beginPath(); g.arc(b.x + 200, b.z + 200, 22, 0, 6.3); g.stroke();
+    g.beginPath(); g.arc(X(b.x), X(b.z), 22 * k, 0, 6.3); g.stroke();
   }
   staticMap = c;
   return c;
 }
 
 // ------------------------------------------------------------------ HUD básico
-export function setTickets(tk, maxT = TICKETS) {
+export function setTickets(tk, maxT = info.ticketMax) {
   $('tk0').textContent = tk[0]; $('tk1').textContent = tk[1];
-  $('tkb0').style.width = (100 * tk[0] / maxT) + '%';
-  $('tkb1').style.width = (100 * tk[1] / maxT) + '%';
+  $('tkb0').style.width = Math.max(0, 100 * tk[0] / maxT) + '%';
+  $('tkb1').style.width = Math.max(0, 100 * tk[1] / maxT) + '%';
 }
 let flagEls = null;
-export function setFlagsHud(flags, myTeam) {
+function resetFlagsHud() {
   const box = $('flagsHud');
-  if (!flagEls) {
+  if (!box) return;
+  box.innerHTML = ''; flagEls = null;
+  if (!info.hasFlags) {
+    const d = document.createElement('div'); d.className = 'x-tdm'; d.textContent = 'BAJAS RESTANTES';
+    d.style.cssText = 'font-weight:800;font-size:11px;letter-spacing:.18em;opacity:.85;white-space:nowrap';
+    box.appendChild(d);
+  }
+}
+export function setFlagsHud(flags, myTeam, ids) {
+  if (!info.hasFlags || !flags.length) return;
+  const box = $('flagsHud');
+  if (!flagEls || flagEls.length !== flags.length) {
+    box.innerHTML = '';
     flagEls = flags.map((_, i) => {
       const d = document.createElement('div'); d.className = 'fh';
-      d.innerHTML = `<i></i><b>${'ABC'[i]}</b>`;
+      d.innerHTML = `<i></i><b>${'ABCDEFG'[i] || i + 1}</b>`;
       box.appendChild(d);
       return d;
     });
@@ -81,7 +150,29 @@ export function hitmarker(kind) {
   const h = $('hitmarker');
   h.className = 'show' + (kind === 'kill' ? ' kill' : kind === 'head' ? ' head' : '');
   clearTimeout(hmTimer);
-  hmTimer = setTimeout(() => { h.className = ''; }, kind === 'kill' ? 260 : 120);
+  hmTimer = setTimeout(() => { h.className = ''; }, kind === 'kill' ? 320 : 140);
+  if (h.animate) h.animate([{ transform: `scale(${kind === 'kill' ? 1.9 : 1.45})` }, { transform: 'scale(1)' }], { duration: kind === 'kill' ? 260 : 130, easing: 'ease-out' });
+  // anillo de confirmación
+  const hud = $('hud');
+  if (hud && hud.animate && (kind === 'kill' || kind === 'head')) {
+    const r = document.createElement('div');
+    r.className = 'x-hitring';
+    const col = kind === 'kill' ? '#ff3b3b' : '#f5a524';
+    r.style.cssText = `position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border:2px solid ${col};border-radius:50%;pointer-events:none`;
+    hud.appendChild(r);
+    const a = r.animate([{ transform: 'scale(.6)', opacity: 0.9 }, { transform: 'scale(1.9)', opacity: 0 }], { duration: 380, easing: 'ease-out' });
+    a.onfinish = () => r.remove();
+    setTimeout(() => r.remove(), 600);
+  }
+}
+let vigEl = null;
+function vignette() {
+  if (!vigEl || !vigEl.isConnected) {
+    vigEl = document.createElement('div'); vigEl.className = 'x-vignette';
+    vigEl.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(190,0,0,.65) 100%)';
+    const hud = $('hud'); if (hud) hud.insertBefore(vigEl, hud.firstChild);
+  }
+  return vigEl;
 }
 export function damageDir(angle) {
   const d = document.createElement('div');
@@ -93,6 +184,8 @@ export function damageDir(angle) {
   const f = $('dmgFlash');
   f.style.transition = 'none'; f.style.boxShadow = 'inset 0 0 140px rgba(200,0,0,.55)';
   requestAnimationFrame(() => { f.style.transition = 'box-shadow .6s'; f.style.boxShadow = 'inset 0 0 140px rgba(200,0,0,0)'; });
+  const v = vignette();
+  if (v.animate) v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
 }
 export function lowHealthVignette(hp) {
   if (hp < 35) $('dmgFlash').style.boxShadow = `inset 0 0 160px rgba(160,0,0,${(35 - hp) / 60})`;
@@ -108,10 +201,14 @@ export function notify(text, cls = '') {
 export function killfeed(killer, victim, wid, head, myId) {
   const box = $('killfeed');
   const d = document.createElement('div');
-  d.className = 'kf' + (killer?.id === myId || victim?.id === myId ? ' me' : '');
+  const mine = killer?.id === myId, died = victim?.id === myId;
+  d.className = 'kf' + (mine || died ? ' me' : '') + (mine ? ' x-kf-kill' : '') + (died ? ' x-kf-death' : '') + (head ? ' x-kf-head' : '');
   const k = killer && killer.id !== victim?.id ? `<span class="c${killer.team}">${esc(killer.name)}</span>` : '';
   d.innerHTML = `${k}<span class="w">[${esc(weaponLabel(wid))}${head ? ' ✦' : ''}]</span><span class="c${victim?.team ?? 0}">${esc(victim?.name || '?')}</span>`;
+  if (mine) d.style.boxShadow = '0 0 8px rgba(245,165,36,.55)';
+  if (died) d.style.boxShadow = '0 0 8px rgba(240,82,82,.55)';
   box.appendChild(d);
+  if (d.animate) d.animate([{ transform: 'translateX(24px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' });
   while (box.children.length > 6) box.firstChild.remove();
   setTimeout(() => d.remove(), 7000);
 }
@@ -126,7 +223,7 @@ export function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&am
 
 export function setCapture(flag, v, myTeam, contested) {
   const box = $('capture');
-  if (!flag) { box.classList.add('hidden'); return; }
+  if (!flag || !info.hasFlags) { box.classList.add('hidden'); return; }
   box.classList.remove('hidden');
   const mine = myTeam === 0 ? -v : v;
   let label;
@@ -152,7 +249,7 @@ export function drawMinimap(me, yaw, flags, flagDefs, mates, enemies, vehicles, 
   g.fillStyle = '#20281c'; g.fillRect(0, 0, W, W);
   g.translate(R, R);
   g.rotate(yaw);
-  if (staticMap) g.drawImage(staticMap, -(me.x + 200) * s, -(me.z + 200) * s, 400 * s, 400 * s);
+  if (staticMap) g.drawImage(staticMap, -(me.x + mapHalf) * s, -(me.z + mapHalf) * s, 2 * mapHalf * s, 2 * mapHalf * s);
   // vehículos
   for (const v of vehicles) {
     g.save();
@@ -195,19 +292,38 @@ export function renderScoreboard(roster, myId, show) {
     const rows = list.map((p) => `<tr class="${p.id === myId ? 'me' : ''}"><td>${esc(p.name)}${p.bot ? '<span class="bot">BOT</span>' : ''}</td><td>${CLASSES[p.cls]?.icon || ''}</td><td>${p.kills}</td><td>${p.deaths}</td><td>${p.score}</td></tr>`).join('');
     return `<div class="sbCol"><h3 class="c${t}">${TEAMS[t].name}</h3><table><tr><th>Soldado</th><th></th><th>B</th><th>M</th><th>Puntos</th></tr>${rows}</table></div>`;
   });
-  el.innerHTML = cols.join('');
+  const head = `<div class="x-sbhead" style="position:absolute;top:4px;left:0;right:0;text-align:center;font-size:11px;letter-spacing:.2em;color:var(--dim);text-transform:uppercase">${esc(info.mapName)} · ${esc(info.modeName)}</div>`;
+  el.innerHTML = head + cols.join('');
 }
 
 // ------------------------------------------------------------------ menú de despliegue
 const SAVE_KEY = 'ldf_loadout';
 export const sel = { cls: 'assault', byClass: {}, sec: 'p9', sp: 'base' };
 try { Object.assign(sel, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch {}
+if (!CLASSES[sel.cls]) sel.cls = 'assault';
+if (!sel.byClass || typeof sel.byClass !== 'object') sel.byClass = {};
+if (!SECONDARIES.includes(sel.sec)) sel.sec = SECONDARIES[0];
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(sel)); } catch {} }
 
+// Sanea el loadout guardado contra el catálogo y contra lo desbloqueado
+function normalizeSel() {
+  for (const cls of Object.keys(CLASSES)) {
+    const cur = sel.byClass[cls] || {};
+    const lo = { cls, pri: cur.pri, sec: sel.sec, sight: cur.sight, barrel: cur.barrel, grip: cur.grip };
+    let r = null;
+    if (unlocked) r = restrictLoadout(unlocked, lo);
+    else r = restrictLoadout({ weapons: new Set(Object.keys(WEAPONS)), sights: new Set(Object.keys(SIGHTS)), barrels: new Set(Object.keys(BARRELS)), grips: new Set(Object.keys(GRIPS)) }, lo);
+    if (!r) continue;
+    sel.byClass[cls] = { pri: r.pri, sight: r.sight, barrel: r.barrel, grip: r.grip };
+    if (cls === sel.cls) sel.sec = r.sec;
+  }
+  save();
+}
 function classSel(cls) {
   if (!sel.byClass[cls]) {
     const pri = CLASSES[cls].primaries[0];
     sel.byClass[cls] = { pri, sight: WEAPONS[pri].sights[0], barrel: 'none', grip: 'none' };
+    normalizeSel();
   }
   return sel.byClass[cls];
 }
@@ -215,12 +331,35 @@ export function currentLoadout() {
   const c = classSel(sel.cls);
   return { cls: sel.cls, pri: c.pri, sec: sel.sec, sight: c.sight, barrel: c.barrel, grip: c.grip, sp: sel.sp };
 }
+const lockedW = (id) => !!unlocked && !unlocked.weapons.has(id);
+const lockedA = (kind, id) => !!unlocked && !unlocked[kind === 'sight' ? 'sights' : kind === 'barrel' ? 'barrels' : 'grips'].has(id);
+const lockedS = (wid, id) => !!unlocked && !sightAllowed(unlocked, wid, id);
+const lockTag = (kind, id) => `Nivel ${unlockLevel(kind, id)}`;
+
+function renderAccount() {
+  const head = document.querySelector('#deploy .dHead');
+  if (!head) return;
+  let el = $('x-account');
+  if (!account) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement('div'); el.id = 'x-account'; el.className = 'x-account';
+    el.style.cssText = 'display:flex;align-items:center;gap:10px;font-size:13px';
+    head.insertBefore(el, head.children[1] || null);
+  }
+  const need = account.xpToNext > 0 ? account.xpIntoLevel + account.xpToNext : 0;
+  const pct = need ? Math.round(100 * account.xpIntoLevel / need) : 100;
+  el.innerHTML = `<span class="x-badge">NIV ${account.level}</span>`
+    + `<span class="x-acc-name"><b>${esc(account.username)}</b> <span style="color:var(--dim)">· ${esc(account.rank)}</span></span>`
+    + `<span class="x-xpbar" style="width:110px;height:6px"><i style="width:${pct}%"></i></span>`
+    + `<span class="x-credits" style="color:var(--dim)">${account.credits ?? 0} cr.</span>`;
+}
 
 let deployCtx = null;
 export function openDeploy(ctx) {
   deployCtx = ctx;
   $('deploy').classList.remove('hidden');
   $('dTeam').innerHTML = `· <span class="c${ctx.team}">${TEAMS[ctx.team].name}</span>`;
+  renderAccount();
   renderDeploy();
 }
 export function closeDeploy() { $('deploy').classList.add('hidden'); deployCtx = null; }
@@ -228,6 +367,14 @@ export function deployOpen() { return !!deployCtx; }
 export function refreshDeploy(ctx) { if (deployCtx) { deployCtx = { ...deployCtx, ...ctx }; renderSpawns(); renderDeployMap(); } }
 
 function stat(label, v) { return `<span>${label}</span><div class="bar"><i style="width:${Math.max(4, Math.min(100, v * 100))}%"></i></div>`; }
+function optDiv(cls, html, locked, onclick) {
+  const d = document.createElement('div');
+  d.className = cls + (locked ? ' x-lock' : '');
+  d.innerHTML = html;
+  d.onclick = locked ? () => notifyLocked(d) : onclick;
+  return d;
+}
+function notifyLocked(el) { if (el.animate) el.animate([{ transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'none' }], { duration: 160 }); }
 
 function renderDeploy() {
   const cl = $('classList');
@@ -243,12 +390,10 @@ function renderDeploy() {
   const cs = classSel(sel.cls);
   const pl = $('priList'); pl.innerHTML = '';
   for (const wid of CLASSES[sel.cls].primaries) {
-    const W = WEAPONS[wid];
-    const d = document.createElement('div');
-    d.className = 'opt' + (cs.pri === wid ? ' sel' : '');
-    d.innerHTML = `<div><div class="nm">${W.name}</div><div class="ty">${W.type} · ${W.rpm} dpm · cargador ${W.mag}</div></div>`;
-    d.onclick = () => { cs.pri = wid; if (!W.sights.includes(cs.sight)) cs.sight = W.sights[0]; save(); renderDeploy(); };
-    pl.appendChild(d);
+    const W = WEAPONS[wid], lk = lockedW(wid);
+    pl.appendChild(optDiv('opt' + (cs.pri === wid ? ' sel' : ''),
+      `<div><div class="nm">${W.name}${lk ? ` <span class="x-badge dim">${lockTag('weapon', wid)}</span>` : ''}</div><div class="ty">${W.type} · ${W.rpm} dpm · cargador ${W.mag}</div></div>`,
+      lk, () => { cs.pri = wid; if (!W.sights.includes(cs.sight) || lockedS(wid, cs.sight)) cs.sight = W.sights.find((s) => !lockedS(wid, s)) || W.sights[0]; save(); renderDeploy(); }));
   }
   const W = WEAPONS[cs.pri];
   const dmg = (W.dmg * (W.pellets || 1)) / 100;
@@ -257,21 +402,30 @@ function renderDeploy() {
   const row = (label, opts, cur, cb) => {
     const r = document.createElement('div'); r.className = 'attRow';
     r.innerHTML = `<span class="al">${label}</span>`;
-    for (const [k, name] of opts) {
-      const c = document.createElement('span'); c.className = 'chip' + (cur === k ? ' sel' : ''); c.textContent = name;
-      c.onclick = () => { cb(k); save(); renderDeploy(); };
+    for (const [k, name, lk, tag] of opts) {
+      const c = document.createElement('span'); c.className = 'chip' + (cur === k ? ' sel' : '') + (lk ? ' x-lock' : '');
+      c.textContent = lk ? `${name} · ${tag}` : name;
+      if (lk) { c.onclick = () => notifyLocked(c); }
+      else c.onclick = () => { cb(k); save(); renderDeploy(); };
       r.appendChild(c);
     }
     ab.appendChild(r);
   };
-  row('Mira', W.sights.map((k) => [k, SIGHTS[k].name]), cs.sight, (k) => { cs.sight = k; });
-  row('Cañón', Object.entries(BARRELS).map(([k, v]) => [k, v.name]), cs.barrel, (k) => { cs.barrel = k; });
-  row('Empuñ.', Object.entries(GRIPS).map(([k, v]) => [k, v.name]), cs.grip, (k) => { cs.grip = k; });
+  row('Mira', W.sights.map((k) => [k, SIGHTS[k].name, lockedS(cs.pri, k), `Nivel ${unlockLevel('sight', k)}`]), cs.sight, (k) => { cs.sight = k; });
+  if (W.noAttach) {
+    const na = document.createElement('div'); na.className = 'attRow'; na.innerHTML = '<span class="al" style="width:auto">Esta arma no admite cañón ni empuñadura</span>'; ab.appendChild(na);
+  } else {
+    row('Cañón', Object.entries(BARRELS).map(([k, v]) => [k, v.name, lockedA('barrel', k), `Nivel ${unlockLevel('barrel', k)}`]), cs.barrel, (k) => { cs.barrel = k; });
+    row('Empuñ.', Object.entries(GRIPS).map(([k, v]) => [k, v.name, lockedA('grip', k), `Nivel ${unlockLevel('grip', k)}`]), cs.grip, (k) => { cs.grip = k; });
+  }
   const sl = $('secList'); sl.innerHTML = '';
   const r = document.createElement('div'); r.className = 'attRow';
   for (const wid of SECONDARIES) {
-    const c = document.createElement('span'); c.className = 'chip' + (sel.sec === wid ? ' sel' : ''); c.textContent = WEAPONS[wid].name;
-    c.onclick = () => { sel.sec = wid; save(); renderDeploy(); };
+    const lk = lockedW(wid);
+    const c = document.createElement('span'); c.className = 'chip' + (sel.sec === wid ? ' sel' : '') + (lk ? ' x-lock' : '');
+    c.textContent = lk ? `${WEAPONS[wid].name} · Nivel ${unlockLevel('weapon', wid)}` : WEAPONS[wid].name;
+    if (lk) { c.onclick = () => notifyLocked(c); }
+    else c.onclick = () => { sel.sec = wid; save(); renderDeploy(); };
     r.appendChild(c);
   }
   sl.appendChild(r);
@@ -282,10 +436,12 @@ function renderDeploy() {
 function spawnOptions() {
   const ctx = deployCtx;
   const opts = [{ id: 'base', name: 'Base principal', ok: true }];
-  ctx.flagDefs.forEach((f, i) => {
-    const owner = ctx.flags[i] ? ctx.flags[i][0] : -1;
-    opts.push({ id: f.id, name: `Bandera ${f.id}`, ok: owner === ctx.team });
-  });
+  if (info.hasFlags) {
+    ctx.flagDefs.forEach((f, i) => {
+      const owner = ctx.flags[i] ? ctx.flags[i][0] : -1;
+      opts.push({ id: f.id, name: `Bandera ${f.id}`, ok: owner === ctx.team });
+    });
+  }
   if (ctx.beacon) opts.push({ id: 'beacon', name: 'Baliza de despliegue', ok: true });
   for (const v of ctx.vehicles) {
     if (v.team !== ctx.team || v.destroyed) continue;
@@ -310,10 +466,10 @@ function renderSpawns() {
 function renderDeployMap() {
   if (!deployCtx || !staticMap) return;
   const c = $('deployMap'); const g = c.getContext('2d');
-  const k = c.width / 400;
+  const k = c.width / 400, mk = 200 / mapHalf;
   g.drawImage(staticMap, 0, 0, c.width, c.height);
-  const P = (x, z) => [(x + 200) * k, (z + 200) * k];
-  deployCtx.flagDefs.forEach((f, i) => {
+  const P = (x, z) => [(x * mk + 200) * k, (z * mk + 200) * k];
+  if (info.hasFlags) deployCtx.flagDefs.forEach((f, i) => {
     const owner = deployCtx.flags[i] ? deployCtx.flags[i][0] : -1;
     const [x, y] = P(f.x, f.z);
     g.fillStyle = owner === 0 ? '#4f8ff7' : owner === 1 ? '#f05252' : '#ddd';
@@ -340,4 +496,64 @@ export function setDeployButton(secondsLeft, roundOver) {
   if (roundOver) { b.disabled = true; b.textContent = 'FIN DE RONDA'; return; }
   if (secondsLeft > 0) { b.disabled = true; b.textContent = `DESPLEGAR EN ${Math.ceil(secondsLeft)}`; }
   else { b.disabled = false; b.textContent = 'DESPLEGAR'; }
+}
+
+// ------------------------------------------------------------------ fin de ronda
+function ensure(parentId, id, cls, css) {
+  let el = $(id);
+  if (!el) { el = document.createElement('div'); el.id = id; el.className = cls; el.style.cssText = css; $(parentId).appendChild(el); }
+  return el;
+}
+export function showRoundEnd({ won, teamName, mvp, secs, next, roster, myId }) {
+  const re = $('roundEnd');
+  $('reTitle').textContent = won ? 'VICTORIA' : 'DERROTA';
+  $('reTitle').style.color = won ? 'var(--acc)' : 'var(--ru)';
+  $('reTitle').style.textShadow = won ? '0 0 30px rgba(245,165,36,.5)' : '0 0 30px rgba(240,82,82,.45)';
+  $('reSub').textContent = `${teamName} gana la ronda · MVP: ${mvp} · Nueva ronda en ${secs} s`;
+  const nx = ensure('roundEnd', 'x-next', 'x-next', 'color:var(--acc);letter-spacing:.12em;font-size:14px;text-transform:uppercase');
+  nx.textContent = next ? `Siguiente: ${next.map} · ${next.mode}` : '';
+  const res = $('x-result'); if (res) res.remove();
+  const top = [...roster.values()].sort((a, b) => b.score - a.score).slice(0, 5);
+  $('reBoard').innerHTML = top.map((p, i) => `<div class="x-reRow${p.id === myId ? ' me' : ''}" style="display:flex;gap:12px;justify-content:space-between;min-width:260px;padding:2px 8px;${p.id === myId ? 'background:rgba(245,165,36,.15);border-radius:3px' : ''}"><span class="c${p.team}">${i + 1}. ${esc(p.name)}</span><span>${p.score} pts · ${p.kills}/${p.deaths}</span></div>`).join('');
+  re.classList.remove('hidden');
+  if (re.animate) re.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 });
+  if (re.firstChild && re.firstChild.animate) $('reTitle').animate([{ transform: 'scale(1.5)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 450, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
+}
+export function hideRoundEnd() { $('roundEnd').classList.add('hidden'); const r = $('x-result'); if (r) r.remove(); }
+
+let resAnim = 0;
+export function showResult(m) {
+  if (!$('roundEnd')) return;
+  const box = ensure('roundEnd', 'x-result', 'x-result', '');
+  const startXp = Math.max(0, m.xp - m.xpGained);
+  box.innerHTML = `<div class="x-title">Resultado de la ronda</div>`
+    + `<div class="x-row"><span>Experiencia</span><b>+${m.xpGained} XP</b></div>`
+    + `<div class="x-row"><span>Créditos</span><b>+${m.creditsGained}</b></div>`
+    + `<div class="x-row"><span class="x-res-lvl"></span><span class="x-res-xp" style="color:var(--dim);font-size:12px"></span></div>`
+    + `<div class="x-xpbar"><i class="x-res-bar" style="transition:none"></i></div>`
+    + `<div class="x-up x-res-up"></div>`
+    + `<div class="x-res-unl"></div>`;
+  const KIND = { weapon: 'Arma', sight: 'Mira', barrel: 'Cañón', grip: 'Empuñadura', vehicle: 'Vehículo' };
+  const bar = box.querySelector('.x-res-bar'), lv = box.querySelector('.x-res-lvl'), xpEl = box.querySelector('.x-res-xp');
+  const levelAt = (xp) => { let l = 1; while (l < 100 && xp >= xpForLevel(l + 1)) l++; return l; };
+  const t0 = performance.now(), dur = 1800;
+  cancelAnimationFrame(resAnim);
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    const xp = startXp + (m.xp - startXp) * e, l = levelAt(xp);
+    const lo = xpForLevel(l), hi = l >= 100 ? lo : xpForLevel(l + 1);
+    bar.style.width = (hi > lo ? 100 * (xp - lo) / (hi - lo) : 100) + '%';
+    lv.textContent = `NIVEL ${l} · ${m.rank}`;
+    xpEl.textContent = hi > lo ? `${Math.round(xp - lo)} / ${hi - lo} XP` : 'Nivel máximo';
+    if (k < 1) resAnim = requestAnimationFrame(step);
+    else if (m.levelUp) {
+      const up = box.querySelector('.x-res-up'); up.textContent = `¡SUBISTE AL NIVEL ${m.level}!`;
+      if (up.animate) up.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 400, easing: 'cubic-bezier(.2,.9,.3,1.4)' });
+    }
+  };
+  resAnim = requestAnimationFrame(step);
+  if (m.newUnlocks && m.newUnlocks.length) {
+    box.querySelector('.x-res-unl').innerHTML = '<div class="x-title">Nuevos desbloqueos</div><ul>'
+      + m.newUnlocks.map((u) => `<li class="x-unlock">${esc(KIND[u.kind] || u.kind)}: <b>${esc(u.name)}</b></li>`).join('') + '</ul>';
+  }
 }

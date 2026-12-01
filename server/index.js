@@ -1,17 +1,19 @@
-// Servidor HTTP (archivos del juego) + WebSocket (partida online)
+// Servidor HTTP (web + API de cuentas) + WebSocket (partidas online en salas)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { Game } from './game.js';
+import { openDb } from './db/index.js';
+import { createApi } from './api.js';
+import { RoomManager } from './rooms.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT) || 3000;
-const BOTS = process.env.BOTS !== undefined ? Number(process.env.BOTS) : 8;
+const BOTS = process.env.BOTS !== undefined ? Number(process.env.BOTS) : undefined; // por defecto: según el modo
 const SKILL = process.env.BOT_SKILL !== undefined ? Number(process.env.BOT_SKILL) : 0.8;
-const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 32;
+const MAX_PLAYERS = process.env.MAX_PLAYERS ? Number(process.env.MAX_PLAYERS) : undefined;
 
 const STATIC = [
   ['/lib/', path.join(ROOT, 'node_modules/three/build')],
@@ -24,14 +26,17 @@ const MIME = {
   '.webmanifest': 'application/manifest+json',
 };
 
-const game = new Game({ botsPerTeam: BOTS, botSkill: SKILL });
+const db = openDb();
+const rooms = new RoomManager({ db, botsPerTeam: BOTS, botSkill: SKILL, maxHumans: MAX_PLAYERS });
+const api = createApi({ db, getServers: () => rooms.list() });
 
 const server = http.createServer((req, res) => {
   let url;
   try { url = decodeURIComponent(req.url.split('?')[0]); } catch { res.writeHead(400); return res.end(); }
+  if (api.handle(req, res, url)) return;
   if (url === '/status') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify(game.status()));
+    return res.end(JSON.stringify({ salas: rooms.list(), humanos: rooms.totalHumans() }));
   }
   if (url === '/') url = '/index.html';
   for (const [prefix, dir] of STATIC) {
@@ -53,8 +58,11 @@ const server = http.createServer((req, res) => {
 });
 
 const wss = new WebSocketServer({ server, maxPayload: 32 * 1024 });
-wss.on('connection', (ws) => {
-  if (game.humanCount() >= MAX_PLAYERS) {
+wss.on('connection', (ws, req) => {
+  let roomId = null;
+  try { roomId = new URL(req.url, 'http://x').searchParams.get('room'); } catch { /* sin sala */ }
+  const game = (roomId && rooms.get(roomId)) || rooms.default();
+  if (game.full()) {
     ws.send(JSON.stringify({ t: 'full' }));
     return ws.close();
   }
@@ -71,7 +79,12 @@ wss.on('connection', (ws) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`\n  LÍNEA DE FUEGO — servidor listo`);
+  console.log(`\n  EASY-SHOOTER — servidor listo`);
   console.log(`  Abre http://localhost:${PORT} (o la IP de este equipo en tu red)`);
-  console.log(`  Bots por equipo: ${BOTS} · Dificultad: ${SKILL}\n`);
+  console.log(`  Salas: ${rooms.list().map((r) => r.id).join(', ')}`);
+  console.log(`  Base de datos: ${process.env.DB_PATH || 'data/easy-shooter.db'}\n`);
 });
+
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => { try { db.close(); } catch { /* ya cerrada */ } process.exit(0); });
+}
