@@ -11,9 +11,16 @@ import { RoomManager } from './rooms.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT) || 3000;
-const BOTS = process.env.BOTS !== undefined ? Number(process.env.BOTS) : undefined; // por defecto: según el modo
-const SKILL = process.env.BOT_SKILL !== undefined ? Number(process.env.BOT_SKILL) : 0.8;
-const MAX_PLAYERS = process.env.MAX_PLAYERS ? Number(process.env.MAX_PLAYERS) : undefined;
+// Variables opcionales: vacías o inválidas = valor por defecto (algunos hostings guardan "" en vez de borrarlas)
+const envNum = (name) => {
+  const v = process.env[name];
+  if (v === undefined || String(v).trim() === '') return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+};
+const BOTS = envNum('BOTS');                 // por defecto: según el modo
+const SKILL = envNum('BOT_SKILL') ?? 0.8;
+const MAX_PLAYERS = envNum('MAX_PLAYERS') || undefined; // por defecto: según el modo
 
 const STATIC = [
   ['/lib/', path.join(ROOT, 'node_modules/three/build')],
