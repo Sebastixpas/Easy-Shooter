@@ -75,7 +75,7 @@ Luego ejecuta `sudo certbot --nginx -d juego.tudominio.com`.
 ### Opción B: Docker
 ```bash
 docker build -t easy-shooter .
-docker run -d -p 3000:3000 -v easy-shooter-data:/app/data --restart unless-stopped easy-shooter
+docker run -d -p 3000:8080 -v easy-shooter-data:/app/data --restart unless-stopped easy-shooter
 ```
 
 ### Opción C: hosting tipo PaaS (Render, Railway, Fly.io…)
