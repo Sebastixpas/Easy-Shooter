@@ -24,13 +24,14 @@ const MAX_PLAYERS = envNum('MAX_PLAYERS') || undefined; // por defecto: según e
 
 const STATIC = [
   ['/lib/', path.join(ROOT, 'node_modules/three/build')],
+  ['/addons/', path.join(ROOT, 'node_modules/three/examples/jsm')],
   ['/shared/', path.join(ROOT, 'shared')],
   ['/', path.join(ROOT, 'public')],
 ];
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
-  '.webmanifest': 'application/manifest+json',
+  '.webmanifest': 'application/manifest+json', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav',
 };
 
 const db = openDb();
@@ -55,7 +56,7 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, {
         'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
         'Content-Length': st.size,
-        'Cache-Control': prefix === '/lib/' ? 'public, max-age=86400' : 'no-cache',
+        'Cache-Control': (prefix === '/lib/' || prefix === '/addons/') ? 'public, max-age=86400' : 'no-cache',
         ...(file.endsWith('.js') && path.basename(file) === 'sw.js' ? { 'Service-Worker-Allowed': '/app/' } : {}),
       });
       fs.createReadStream(file).pipe(res);
