@@ -45,7 +45,7 @@ export async function mount(root, { navigate, signal }) {
     </section>
     <div class="grid">
       <section class="card" aria-labelledby="aH"><h2 class="card-t" id="aH" style="margin-bottom:6px">${icon('sound')}Aplicación</h2>
-        ${slider('appVol', 'Volumen de la app', 'Sonidos de la interfaz (0 = silencio).', a.appVol, [0, 1, 0.05], fmt.appVol)}
+        ${slider('appVol', 'Volumen de la app', 'Sonidos sintetizados de la interfaz (0 = silencio). Se silencian al reducir animaciones.', a.appVol, [0, 1, 0.05], fmt.appVol)}
         ${toggle('reduceMotion', 'Reducir animaciones', 'Quita transiciones y movimiento. Se activa solo si tu sistema lo pide.', a.reduceMotion)}
         <div class="set-actions" id="installRow" hidden><button type="button" class="btn btn-primary" data-install>${icon('download')}Instalar app</button></div>
         <p class="set-desc" id="installNote" hidden></p>

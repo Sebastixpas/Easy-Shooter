@@ -93,7 +93,7 @@ window.addEventListener('es:play', (e) => { const d = e.detail || {}; startPlay(
 
 function loginMsg(text) {
   if ($('loginMsg')) $('loginMsg').textContent = text;
-  else if (text && !/^Conectando/.test(text)) { alert(text); location.href = '/'; }
+  else if (text && !/^Conectando/.test(text)) { alert(text); location.href = '/app/#/servers'; }
 }
 function connect(name, room) {
   loginMsg('Conectando…');
@@ -252,7 +252,7 @@ function onMsg(m) {
       try { sessionStorage.removeItem('es_autoplay'); } catch {}
       try { S.ws.close(); } catch {}
       alert('Esta cuenta ya está conectada en la sala. Vuelves al menú.');
-      location.href = '/';
+      location.href = '/app/#/servers';
       break;
     case 'full': loginMsg('El servidor está lleno.'); break;
     case 'teamset': S.team = m.team; S.beacon = null; removeBeacon(); H.openDeploy(deployCtx()); H.notify(`Ahora estás en ${TEAMS[m.team].name}`); break;

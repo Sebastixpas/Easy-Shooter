@@ -1,5 +1,5 @@
 // EASY-SHOOTER · app (PWA) — arranque, router por hash, chrome de navegación y service worker
-import { session, store, sstore, on, emit, avatar, esc, $, $$, toast, pwa, appSettings, stateBlock, retryBtn } from './lib.js';
+import { session, store, sstore, on, emit, avatar, esc, $, $$, toast, pwa, appSettings, sfx, stateBlock, retryBtn } from './lib.js';
 
 const INTRO_KEY = 'es_app_intro';
 const MODULES = {
@@ -19,6 +19,10 @@ let cleanup = null;
 let aborter = null;
 
 appSettings.apply();
+// Desbloqueo sin cancelar ni alterar el gesto de navegación o formulario.
+for (const type of ['pointerdown', 'keydown']) {
+  document.addEventListener(type, (event) => { if (event.isTrusted) sfx.unlock(); }, { passive: true });
+}
 
 export function navigate(route, { replace = false } = {}) {
   const h = `#/${route}`;

@@ -114,8 +114,6 @@ document.addEventListener('click', (e) => {
 // ------------------------------------------------------------------ sesión
 const session = { token: store.get(TOKEN_KEY), account: null, loading: false };
 
-function guestName() { return store.get(NAME_KEY); }
-
 function renderSession() {
   const area = $('authArea');
   const logged = !!session.token;
@@ -134,25 +132,7 @@ function renderSession() {
     area.innerHTML = `<button type="button" class="btn btn-ghost" data-auth="login">Iniciar sesión</button>
       <button type="button" class="btn btn-primary btn-sm" data-auth="register">Crear cuenta</button>`;
   }
-  // héroe / quickplay / CTA final / servidores
-  const showUser = logged && !!name;
-  $('heroAuth').hidden = showUser;
-  $('ctaFinal').hidden = showUser;
-  $('qpGuest').hidden = showUser;
-  $('qpUser').hidden = !showUser;
-  $('whoUser').hidden = !showUser;
-  $('serverGuestName').hidden = showUser;
-  document.querySelector('label[for="serverGuestName"]').hidden = showUser;
-  if (showUser) {
-    $('qpAvatar').textContent = initial(name);
-    $('qpAvatar').style.setProperty('--h', hue(name));
-    $('qpName').textContent = name;
-    $('qpLevel').textContent = lvl ? `Nivel ${lvl}${session.account.rank ? ' · ' + session.account.rank : ''}` : 'Cargando perfil…';
-    $('whoUser').innerHTML = `${avatar(name)}<span>${esc(name)}${lvl ? ` · Nivel ${lvl}` : ''}</span>`;
-    $('playNow').setAttribute('href', '/play.html?autoplay=1');
-  } else {
-    $('playNow').setAttribute('href', '#jugar-ya');
-  }
+  $('ctaFinal').hidden = logged && !!name;
 }
 
 async function loadSession() {
@@ -188,7 +168,6 @@ async function logout() {
   store.del(TOKEN_KEY); store.del(NAME_KEY);
   session.token = ''; session.account = null;
   renderSession();
-  $('serverGuestName').value = $('guestName').value = '';
   toast('Sesión cerrada. ¡Hasta pronto, soldado!');
   $('authArea').querySelector('button')?.focus();
   try { await api('/api/logout', { method: 'POST', token }); } catch { /* ya está cerrada en el cliente */ }
@@ -361,33 +340,6 @@ panels.register.addEventListener('submit', async (e) => {
   } finally { setBusy(btn, false, 'Crear cuenta'); }
 });
 
-// ------------------------------------------------------------------ invitado / nombre
-function sanitizeName(v) { return String(v || '').replace(/\s+/g, ' ').trim().slice(0, 16); }
-function randomName() { return 'Soldado' + Math.floor(Math.random() * 900 + 100); }
-function syncNameInputs(from) {
-  const v = from.value;
-  for (const el of [$('guestName'), $('serverGuestName')]) if (el !== from) el.value = v;
-  store.set(NAME_KEY, sanitizeName(v));
-}
-if (!session.token) $('guestName').value = $('serverGuestName').value = guestName();
-for (const el of [$('guestName'), $('serverGuestName')]) el.addEventListener('input', () => { if (!session.token) syncNameInputs(el); });
-
-$('guestForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const name = sanitizeName($('guestName').value) || randomName();
-  store.set(NAME_KEY, name);
-  location.href = '/play.html?autoplay=1';
-});
-
-$('playNow').addEventListener('click', (e) => {
-  if (session.token) return; // enlace directo al juego
-  e.preventDefault();
-  const card = $('jugar-ya');
-  card.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
-  card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
-  $('guestName').focus({ preventScroll: true });
-});
-
 // ------------------------------------------------------------------ servidores
 const srvBox = $('serversBox');
 let serverOk = false;
@@ -407,7 +359,7 @@ function renderServers(list) {
     const pct = s.maxHumans ? Math.min(100, Math.round((s.humans / s.maxHumans) * 100)) : 0;
     const tk = Array.isArray(s.tickets) ? s.tickets : [];
     const nextTxt = s.next ? `${s.next.map || ''}${s.next.mode ? ' · ' + s.next.mode : ''}` : '';
-    const label = `Unirse a ${s.name}`;
+    const label = `Abrir la aplicación para consultar ${s.name}`;
     return `<li class="card server">
       <div><h3>${esc(s.name)}</h3>
         <div class="tags"><span class="tag tag-acc">${esc(s.mode?.name || '')}</span><span class="tag">${esc(s.map?.name || '')}</span>${s.roundOver ? '<span class="tag tag-warn">Fin de ronda</span>' : ''}</div></div>
@@ -418,8 +370,7 @@ function renderServers(list) {
         ${tk.length === 2 ? `<div class="srv-row"><span>Tickets</span><b><span style="color:var(--us)">${num(tk[0])}</span> · <span style="color:var(--ru)">${num(tk[1])}</span></b></div>` : ''}
         ${nextTxt ? `<div class="srv-row"><span>Siguiente</span><span>${esc(nextTxt)}</span></div>` : ''}
       </div>
-      ${full ? `<button type="button" class="btn btn-block" disabled>Servidor lleno</button>`
-        : `<a class="btn btn-primary btn-block" data-join="${esc(s.id)}" href="/play.html?room=${encodeURIComponent(s.id)}&autoplay=1" aria-label="${esc(label)}">Unirse</a>`}
+      <a class="btn btn-outline btn-block" href="/app/" aria-label="${esc(label)}">Abrir aplicación</a>
     </li>`;
   }).join('') + '</ul>';
 }
@@ -441,9 +392,7 @@ async function refreshServers(initial) {
 }
 srvBox.addEventListener('click', (e) => {
   if (e.target.closest('#srvRetry')) { refreshServers(true); return; }
-  if (e.target.closest('[data-join]')) {
-    if (!session.token) store.set(NAME_KEY, sanitizeName($('serverGuestName').value) || store.get(NAME_KEY) || randomName());
-  }
+
 });
 
 // ------------------------------------------------------------------ comunidad

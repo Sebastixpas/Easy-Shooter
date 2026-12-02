@@ -2,7 +2,7 @@
 // - Shell de la app y /shared/*.js: stale-while-revalidate (precacheados).
 // - /api/*, /play.html, websockets y todo lo demás: red directa (nunca se cachea).
 // - Si falla la red en una navegación sin copia en caché: pantalla offline.
-const CACHE = 'es-app-v1';
+const CACHE = 'es-app-v2';
 const SHELL = [
   '/app/', '/app/index.html', '/app/app.css', '/app/app.js', '/app/lib.js', '/app/intro.js', '/app/auth.js', '/app/home.js', '/app/servers.js', '/app/classes.js', '/app/settings.js', '/app/profile.js',
   '/app/manifest.webmanifest',

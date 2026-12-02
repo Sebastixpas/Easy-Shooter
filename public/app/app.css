@@ -482,3 +482,33 @@ html[data-motion="reduced"] .spin, html[data-motion="reduced"] .spin-ico { anima
   .savebar .st { flex: none; }
   .savebar .ph-actions { flex-wrap: nowrap; flex: none; }
 }
+
+/* Identidad táctica original: superficies rectangulares y acentos ámbar. */
+:root { --r: 2px; --r-sm: 2px; --panel: #151f26; --panel-2: #223038; --line: rgba(195, 215, 221, .16); --line-2: rgba(195, 215, 221, .28); }
+.bg { background: linear-gradient(120deg, #0b151b, #101b20 55%, #211d19); }
+.bg-glow.g1 { background: radial-gradient(circle, rgba(95, 155, 165, .18), transparent 65%); }
+.bg-glow.g2 { background: radial-gradient(circle, rgba(234, 137, 43, .13), transparent 65%); }
+.bg-grid { background-size: 80px 80px; opacity: .7; }
+.card, .play-card, .qlink, .side-nav a, .side-link, .user-chip, .icon-btn, .avatar, .lvl-badge, .tabs, .tabs button, .guest-box, .tag, .chip, .dialog, .savebar, .row, .res, .att-opt .opt-b { border-radius: 2px; }
+.card { background: linear-gradient(135deg, rgba(29, 43, 49, .96), rgba(15, 23, 28, .96)); box-shadow: 0 10px 28px rgba(0, 0, 0, .3); }
+.side { background: linear-gradient(180deg, rgba(15, 25, 31, .98), rgba(8, 14, 18, .98)); }
+.side-nav { gap: 6px; }
+.side-nav a { background: rgba(105, 132, 140, .08); border-left: 3px solid transparent; text-transform: uppercase; font-size: .82rem; letter-spacing: .09em; }
+.side-nav a[aria-current="page"] { border-left-color: var(--acc); background: linear-gradient(90deg, rgba(245, 165, 36, .23), rgba(245, 165, 36, .03)); }
+.btn { border-radius: 2px; text-transform: uppercase; letter-spacing: .07em; font-size: .84rem; }
+.btn-primary { box-shadow: none; background: var(--acc); }
+.btn-primary:hover { box-shadow: none; }
+.auth { isolation: isolate; }
+.auth::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(115deg, rgba(36, 62, 69, .46), transparent 54%), repeating-linear-gradient(135deg, transparent 0 70px, rgba(156, 194, 196, .025) 71px 72px); }
+.auth-hero h1 { text-transform: uppercase; letter-spacing: .025em; }
+.auth-hero h1::before { content: "EASY-SHOOTER / ACCESO"; display: block; color: var(--acc-2); font-size: .72rem; letter-spacing: .2em; margin-bottom: 18px; }
+.auth-card { border-top: 3px solid var(--acc); }
+.auth-feats .ico { border-radius: 2px; }
+.tabs { padding: 0; background: transparent; border-bottom: 1px solid var(--line-2); }
+.tabs button[aria-selected="true"] { background: rgba(245,165,36,.16); color: var(--acc-2); box-shadow: inset 0 -3px var(--acc); }
+.play-card { border: 1px solid rgba(156, 191, 195, .35); border-left: 4px solid var(--acc); background: linear-gradient(115deg, rgba(41, 67, 74, .97), rgba(17, 28, 33, .96) 65%, rgba(100, 62, 28, .55)); box-shadow: var(--shadow); }
+.play-card h2::before { content: "OPERACIONES / DESPLIEGUE"; display: block; color: var(--acc-2); font-size: .7rem; letter-spacing: .18em; margin-bottom: 10px; }
+.qlink { justify-items: start; text-align: left; padding: 16px; min-height: 112px; background: linear-gradient(135deg, rgba(45, 64, 69, .94), rgba(19, 29, 34, .96)); border-bottom: 3px solid rgba(245,165,36,.5); text-transform: uppercase; letter-spacing: .05em; }
+.qlink:hover { transform: none; border-bottom-color: var(--acc); }
+.server::before { background: var(--acc); }
+@media (max-width: 380px) { .qlink { padding: 10px 6px; font-size: .78rem; overflow-wrap: anywhere; } }

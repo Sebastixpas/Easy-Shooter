@@ -14,7 +14,7 @@ export async function mount(root, { navigate, signal }) {
       <p>Tu cuenta guarda tu nivel, tus armas desbloqueadas y tus clases personalizadas en cualquier dispositivo.</p>
       <ul class="auth-feats">
         <li>${icon('servers')}Servidores en vivo con bots y jugadores</li>
-        <li>${icon('classes')}Personaliza tus 4 clases al estilo Battlefield</li>
+        <li>${icon('classes')}Personaliza tus 4 clases y equipamiento</li>
         <li>${icon('trophy')}Sube de rango y desbloquea equipamiento</li>
       </ul>
     </div>

@@ -4,7 +4,7 @@
   "description": "Shooter multijugador por equipos. Inicia sesión, elige servidor y personaliza tus clases.",
   "id": "/app/",
   "start_url": "/app/",
-  "scope": "/app/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "theme_color": "#0b0e12",

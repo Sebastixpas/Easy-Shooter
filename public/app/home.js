@@ -52,7 +52,7 @@ export async function mount(root, { navigate, signal }) {
   <div class="home-grid">
     ${me ? `<section class="card" aria-labelledby="recH"><div class="card-h"><h2 class="card-t" id="recH">${icon('flag')}Últimas partidas</h2></div><div id="recent"></div></section>` : ''}
     <section class="card" aria-labelledby="lbH"><div class="card-h"><h2 class="card-t" id="lbH">${icon('trophy')}Mejores jugadores</h2></div><div id="lb"><div class="skel" style="height:220px"></div></div></section>
-    <section class="card install-card" id="installCard" hidden><div><h2 class="card-t">${icon('download')}Instala la app</h2><p>Añádela a tu pantalla de inicio y ábrela como una app, a pantalla completa.</p></div><button type="button" class="btn btn-primary" data-install>${icon('download')}Instalar app</button></section>
+    <section class="card install-card" id="installCard" hidden><div><h2 class="card-t">${icon('download')}Instala la app</h2><p>Añádela a tu pantalla de inicio para abrir la versión web en una ventana propia cuando el navegador lo permita.</p></div><button type="button" class="btn btn-primary" data-install>${icon('download')}Instalar app</button></section>
   </div>`;
 
   $('#retryMe', root)?.addEventListener('click', async () => { await session.refresh(true); navigate('home'); });

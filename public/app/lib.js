@@ -174,12 +174,21 @@ export const appSettings = {
 // ------------------------------------------------------------ sonido de interfaz (muy suave)
 let actx = null;
 export const sfx = {
-  play(kind = 'tick') {
-    const vol = appSettings.get().appVol;
-    if (!vol) return;
+  // Solo se crea o reanuda dentro de un gesto real del usuario.
+  unlock() {
+    if (!Number(appSettings.get().appVol) || appSettings.get().reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     try {
-      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      if (actx.state === 'suspended') actx.resume();
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return;
+      actx = actx || new Audio();
+      if (actx.state === 'suspended') actx.resume().catch(() => {});
+    } catch { /* audio no disponible */ }
+  },
+  play(kind = 'tick') {
+    const settings = appSettings.get();
+    const vol = clamp(Number(settings.appVol) || 0, 0, 1);
+    if (!vol || settings.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches || !actx || actx.state !== 'running') return;
+    try {
       const t = actx.currentTime;
       const o = actx.createOscillator(); const g = actx.createGain();
       const f = kind === 'ok' ? [660, 990] : kind === 'err' ? [220, 160] : [520, 640];

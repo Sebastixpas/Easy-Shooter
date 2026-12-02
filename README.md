@@ -24,9 +24,11 @@ Shooter multijugador estilo Battlefield 4 para **navegador**: se juega en **PC y
 npm install
 npm start
 ```
-Abre `http://localhost:3000` (portada, cuentas y servidores). El juego está en `/play.html`.
+Abre `http://localhost:3000` para ver la portada o `http://localhost:3000/app/` para abrir la aplicación. En producción está disponible en `https://sebastixpasdev.prod.page/app/`. La aplicación y el juego necesitan conexión con el servidor; la URL del servidor es el mismo origen desde el que se abre la app.
 
-**Desde el celular, conectado al mismo WiFi:** busca la IP local de tu PC (`ipconfig` en Windows, `ip a` en Linux/Mac) y abre `http://192.168.X.X:3000` en el navegador del celular. Ponlo en horizontal.
+**Instalar:** en Chrome o Edge de PC/Android, abre la app con HTTPS y elige «Instalar» desde el navegador o el botón de la app, si aparece. En iPhone/iPad, abre la app en Safari y elige Compartir → «Añadir a pantalla de inicio». Es una PWA, no un archivo instalador nativo ni una app de tienda. La disponibilidad y comportamiento dependen del navegador.
+
+**En red local:** desde el celular abre `http://IP-DE-TU-PC:3000/app/`. La instalación y el service worker normalmente requieren HTTPS (o localhost); usa la URL pública HTTPS para instalarla.
 
 ## Configuración (variables de entorno)
 | Variable | Por defecto | Qué hace |
@@ -122,7 +124,7 @@ docs/SERVER.md     Esquema de la base de datos y endpoints de la API
 - **Modo**: agrégalo en `shared/modes.js` (variante de mapa, tickets, vehículos, velocidad de captura) y úsalo en una sala de `server/rooms.js`.
 
 ## Ideas para siguientes versiones
-Helicópteros, escuadras con aparición sobre un compañero, modo Asalto, destrucción de edificios, compensación de lag en los impactos, y la **app de escritorio/móvil** con intro, inicio de sesión, zona de servidores, ajustes y personalización de clases.
+Helicópteros, escuadras con aparición sobre un compañero, modo Asalto, destrucción de edificios y compensación de lag en los impactos. La app actual es una PWA instalable; los instaladores nativos y su publicación en tiendas requieren trabajo adicional.
 
 
 ## Contribuir

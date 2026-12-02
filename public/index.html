@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0f14">
 <meta name="color-scheme" content="dark">
-<title>EASY-SHOOTER · Shooter multijugador en el navegador</title>
-<meta name="description" content="EASY-SHOOTER: shooter multijugador por equipos en el navegador. Conquista, dominación y combate por equipos con vehículos, bots, clases y progresión. Crea tu cuenta con tu correo y juega gratis.">
+<title>EASY-SHOOTER · Comunidad y servidores</title>
+<meta name="description" content="Explora la comunidad EASY-SHOOTER, consulta servidores y perfiles, y administra tu cuenta.">
 <link rel="stylesheet" href="/site.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%23f5a524%22/%3E%3Ccircle cx=%228%22 cy=%228%22 r=%222.4%22 fill=%22%230b0f14%22/%3E%3C/svg%3E">
 <script type="module" src="/site.js"></script>
@@ -35,108 +35,27 @@
 
 <main id="contenido" tabindex="-1">
 
-  <!-- ===================== HERO ===================== -->
   <section class="hero" aria-labelledby="hero-title">
-    <div class="hero-art" aria-hidden="true">
-      <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMax slice" focusable="false">
-        <defs>
-          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#0a0e16"/>
-            <stop offset=".45" stop-color="#2a2342"/>
-            <stop offset=".75" stop-color="#b3523a"/>
-            <stop offset="1" stop-color="#f5a524"/>
-          </linearGradient>
-          <radialGradient id="sun" cx=".5" cy=".5" r=".5">
-            <stop offset="0" stop-color="#ffe3a3"/>
-            <stop offset=".35" stop-color="#ffb84a" stop-opacity=".85"/>
-            <stop offset="1" stop-color="#f5a524" stop-opacity="0"/>
-          </radialGradient>
-          <linearGradient id="fog" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#0b0f14" stop-opacity="0"/>
-            <stop offset="1" stop-color="#0b0f14"/>
-          </linearGradient>
-          <symbol id="soldier" viewBox="0 0 100 120" overflow="visible">
-            <path d="M21 14a11 11 0 0 1 22 0v3H21z"/>
-            <circle cx="32" cy="22" r="8"/>
-            <path d="M18 32h28l5 40H14z"/>
-            <path d="M16 72h14l-2 46H14zM33 72h16l2 46H35z"/>
-            <path d="M40 46l52-10 2 6-50 14z"/>
-            <path d="M88 33l10-2 1 4-10 2z"/>
-          </symbol>
-          <symbol id="tank" viewBox="0 0 220 90" overflow="visible">
-            <path d="M10 62h200l-14 22H24z"/>
-            <path d="M44 40h112l14 22H30z"/>
-            <path d="M80 22h54l10 18H72z"/>
-            <path d="M138 27h78v6h-78z"/>
-          </symbol>
-        </defs>
-        <rect width="1200" height="700" fill="url(#sky)"/>
-        <g class="stars" fill="#fff">
-          <circle cx="120" cy="80" r="1.6"/><circle cx="260" cy="150" r="1.2"/><circle cx="420" cy="60" r="1.8"/>
-          <circle cx="610" cy="120" r="1.2"/><circle cx="780" cy="50" r="1.6"/><circle cx="950" cy="140" r="1.3"/>
-          <circle cx="1100" cy="70" r="1.7"/><circle cx="60" cy="210" r="1.1"/><circle cx="880" cy="220" r="1.1"/>
-        </g>
-        <circle class="sun" cx="800" cy="380" r="260" fill="url(#sun)"/>
-        <circle cx="800" cy="380" r="62" fill="#ffe9bd"/>
-        <g class="cloud cloud-a" fill="#fff" opacity=".12"><path d="M100 180h220l-30-22h-90z"/><path d="M150 200h200l-26-18h-130z"/></g>
-        <g class="cloud cloud-b" fill="#fff" opacity=".1"><path d="M760 150h260l-34-24H820z"/><path d="M820 172h210l-24-16H850z"/></g>
-        <!-- montañas lejanas, low-poly -->
-        <g>
-          <path d="M0 470 150 330 260 410 380 290 520 420 640 340 770 440 900 320 1040 430 1200 350V700H0z" fill="#6b4560"/>
-          <path d="M150 330 260 410 190 470 90 450zM380 290 520 420 400 470 300 410zM900 320 1040 430 930 480 840 430z" fill="#85556a" opacity=".6"/>
-          <path d="M640 340 770 440 700 480 590 440z" fill="#4a3050" opacity=".8"/>
-        </g>
-        <!-- colinas medias -->
-        <g>
-          <path d="M0 540 140 450 300 520 460 440 620 530 800 450 980 530 1100 470 1200 520V700H0z" fill="#3a2a46"/>
-          <path d="M140 450 300 520 210 560 70 540zM460 440 620 530 520 570 400 520zM800 450 980 530 880 570 760 520z" fill="#4a3558" opacity=".8"/>
-        </g>
-        <!-- primer plano -->
-        <g class="figs" fill="#0b0f14">
-          <use href="#tank" x="640" y="500" width="190" height="78" opacity=".9"/>
-          <use href="#soldier" x="150" y="440" width="80" height="96"/>
-          <use href="#soldier" x="300" y="470" width="62" height="74" opacity=".95"/>
-          <use href="#soldier" x="980" y="430" width="84" height="100" transform="translate(2160 0) scale(-1 1)"/>
-          <path d="M0 610 120 560 260 600 420 550 580 605 760 555 940 600 1080 560 1200 600V700H0z"/>
-        </g>
-        <rect y="520" width="1200" height="180" fill="url(#fog)"/>
-      </svg>
-    </div>
-
+    <div class="hero-art" aria-hidden="true"></div>
     <div class="wrap hero-grid">
       <div class="hero-copy">
-        <p class="eyebrow"><span class="pulse" aria-hidden="true"></span> Shooter multijugador · gratis · en tu navegador</p>
+        <p class="eyebrow"><span class="pulse" aria-hidden="true"></span> Comunidad multijugador · Centro de operaciones</p>
         <h1 id="hero-title">EASY<span>-</span>SHOOTER</h1>
-        <p class="tagline">Capturas, tanques y bots a tu favor. Crea tu cuenta, sube de nivel y domina el campo de batalla.</p>
-        <p class="hero-sub">Conquista · Dominación · Combate por equipos · 5 mapas</p>
+        <p class="tagline">Tu comunidad. Tu equipo. Tu próximo objetivo.</p>
+        <p class="hero-sub">Consulta los servidores, descubre jugadores y sigue tu progreso.</p>
         <div class="hero-cta">
-          <a class="btn btn-primary btn-lg" id="playNow" href="#jugar-ya">JUGAR AHORA</a>
-          <span class="cta-auth" id="heroAuth">
-            <button type="button" class="btn btn-outline btn-lg" data-auth="register">Crear cuenta</button>
-            <button type="button" class="btn btn-link" data-auth="login">Iniciar sesión</button>
-          </span>
+          <a class="btn btn-primary btn-lg" href="/app/">Abrir aplicación <span aria-hidden="true">↗</span></a>
+          <a class="btn btn-outline btn-lg" href="#servidores">Explorar servidores <span aria-hidden="true">↓</span></a>
         </div>
       </div>
-
-      <aside class="quickplay card" id="jugar-ya" aria-labelledby="qp-title" tabindex="-1">
-        <div id="qpGuest">
-          <h2 id="qp-title" class="card-title">Jugar como invitado</h2>
-          <p class="muted small">Sin registro. Con cuenta guardas tu nivel, rangos y desbloqueos.</p>
-          <form class="qp-form" id="guestForm" novalidate>
-            <label for="guestName">Tu nombre de soldado</label>
-            <input id="guestName" class="input guest-name" name="guest" type="text" maxlength="16" autocomplete="nickname" placeholder="Ej.: Soldado_Rex" spellcheck="false">
-            <button type="submit" class="btn btn-primary btn-block">Jugar como invitado</button>
-          </form>
-          <p class="muted small qp-alt">¿Ya tienes cuenta? <button type="button" class="btn-link" data-auth="login">Inicia sesión</button> o <button type="button" class="btn-link" data-auth="register">créala con tu correo</button>.</p>
-        </div>
-        <div id="qpUser" hidden>
-          <h2 class="card-title">Listo para el combate</h2>
-          <div class="qp-user">
-            <span class="avatar avatar-lg" id="qpAvatar" aria-hidden="true">?</span>
-            <div><strong id="qpName">—</strong><div class="muted small" id="qpLevel"></div></div>
-          </div>
-          <a class="btn btn-primary btn-block" id="qpPlay" href="/play.html?autoplay=1">JUGAR</a>
-          <p class="muted small qp-alt">O elige un <a href="#servidores">servidor</a> concreto.</p>
+      <aside class="quickplay card" aria-labelledby="portal-title">
+        <p class="eyebrow">EASY-SHOOTER / PORTAL</p>
+        <h2 id="portal-title" class="card-title">Todo en un mismo lugar</h2>
+        <p class="muted">Consulta la actividad de la comunidad y accede a tu espacio en la aplicación.</p>
+        <div class="portal-links">
+          <a href="#servidores"><span><small>01 / EXPLORAR</small>Servidores</span><span aria-hidden="true">↗</span></a>
+          <a href="#jugadores"><span><small>02 / COMUNIDAD</small>Perfiles de jugadores</span><span aria-hidden="true">↗</span></a>
+          <a href="/app/"><span><small>03 / ACCESO</small>Abrir la aplicación</span><span aria-hidden="true">↗</span></a>
         </div>
       </aside>
     </div>
@@ -200,13 +119,8 @@
     <div class="wrap">
       <header class="section-head section-head-row">
         <div>
-          <p class="eyebrow">Entra en una partida ya</p>
+          <p class="eyebrow">Actividad de la comunidad</p>
           <h2 id="h-serv">Servidores</h2>
-        </div>
-        <div class="who" id="whoBox">
-          <label for="serverGuestName" class="who-lbl">Jugarás como</label>
-          <input id="serverGuestName" class="input guest-name" type="text" maxlength="16" autocomplete="nickname" placeholder="Nombre de invitado" spellcheck="false">
-          <span class="who-user" id="whoUser" hidden></span>
         </div>
       </header>
       <div id="serversBox" aria-live="polite" aria-busy="true"></div>
@@ -251,7 +165,7 @@
       <p class="lead">Crea tu cuenta con tu correo electrónico en menos de un minuto y guarda tu progreso desde la primera partida.</p>
       <div class="hero-cta" id="ctaFinal">
         <button type="button" class="btn btn-primary btn-lg" data-auth="register">Crear cuenta gratis</button>
-        <a class="btn btn-outline btn-lg" href="/play.html">Jugar como invitado</a>
+        <a class="btn btn-outline btn-lg" href="/app/">Abrir aplicación</a>
       </div>
     </div>
   </section>
