@@ -1,4 +1,4 @@
-# Línea de Fuego para Windows
+# Línea de Fuego para Windows y Linux
 
 Cliente Electron instalable, independiente de la PWA: abre `https://sebastixpasdev.prod.page/app/` en su propia ventana. La aplicación remota gestiona registro, inicio de sesión, salas y juego; `/play.html` permanece en la ventana y utiliza HTTPS/WSS del mismo servidor. Necesita conexión, servidor operativo y soporte gráfico de Windows. No contiene copia local del juego ni funciona sin conexión. Las actualizaciones de la web llegan desde el servidor; las de Electron requieren distribuir otro instalador.
 
@@ -10,8 +10,11 @@ Requiere Node.js 22 o superior y npm. Desde este directorio:
 npm ci
 npm test
 npm start
-npm run dist:win
+npm run dist:win     # instalador Windows x64
+npm run dist:linux   # AppImage Linux x64
 ```
+
+En Linux, concede permiso de ejecución al AppImage (`chmod +x Easy-Shooter-*.AppImage`) y ábrelo. Necesita acceso a Internet; si falta FUSE, prueba `./Easy-Shooter-*.AppImage --appimage-extract-and-run`.
 
 El último comando intenta generar un instalador NSIS x64 en `dist/`. En Windows es el entorno recomendado; para compilar desde Linux electron-builder puede necesitar Wine y acceso a sus binarios descargables. El artefacto no está firmado digitalmente ni incluye actualización automática: Windows SmartScreen puede advertir al ejecutarlo. Para distribuirlo de forma confiable se requiere firma de código de Windows y un proceso de publicación propio. No publiques este cliente sin validar instalador, inicio de sesión, controles de ratón, pantalla completa y partida real en Windows.
 
