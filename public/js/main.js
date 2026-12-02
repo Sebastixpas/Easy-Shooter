@@ -8,6 +8,7 @@ import { WEAPONS, CLASSES, SIGHTS, VEHICLES, GADGETS, attachMods, weaponLabel } 
 import * as R from './render.js';
 import * as FX from './effects.js';
 import { makeSoldier, animateSoldier, makeBeacon, textSprite, M } from './models.js';
+import { modelsReady } from './assets.js';
 import { makeVehicle } from './vehicles.js';
 import { I, initInput, consume, endFrame, setEnabled, isTouch, setAdsToggle, syncAdsButton } from './input.js';
 import * as H from './hud.js';
@@ -347,8 +348,12 @@ function curSlot() { return W.slots[W.cur]; }
 function curDef() { return WEAPONS[curSlot()?.id] || WEAPONS.ar74; }
 function curSight() { return W.cur === 'primary' ? S.lo.sight : 'iron'; }
 function curMods() { return W.cur === 'primary' ? attachMods(S.lo) : attachMods(null); }
+// Espera a los modelos GLB (máx. 1.5 s) antes del primer arma en primera persona; luego no vuelve a esperar
+let modelsWaited = false;
+const modelsGate = Promise.race([modelsReady, new Promise((r) => setTimeout(r, 1500))]).then(() => { modelsWaited = true; });
 function updateViewWeapon() {
   if (!S.lo) return;
+  if (!modelsWaited) { modelsGate.then(updateViewWeapon); return; }
   const sl = curSlot();
   if (W.cur === 'primary') R.setViewWeapon(sl.id, S.lo.sight, S.lo.barrel, S.lo.grip);
   else R.setViewWeapon(sl.id, 'iron', 'none', 'none');
