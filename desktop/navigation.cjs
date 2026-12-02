@@ -1,27 +1,36 @@
 'use strict';
 
-const ORIGIN = 'https://sebastixpasdev.prod.page';
+const SCHEME = 'easy-shooter';
+const HOST = 'client';
+const ORIGIN = `${SCHEME}://${HOST}`;
+const SERVER_ORIGIN = 'https://sebastixpasdev.prod.page';
+const GAME_SOCKET_ORIGIN = 'wss://sebastixpasdev.prod.page';
+const LAUNCHER_URL = `${ORIGIN}/launcher/`;
+const MENU_URL = `${ORIGIN}/app/`;
 
-function isAppUrl(value) {
+function appUrl(value) {
   try {
+    // Node's URL.origin is null for custom schemes, even if registered as
+    // standard in Chromium. Check the complete authority instead.
     const url = new URL(value);
-    return url.origin === ORIGIN && !url.username && !url.password;
-  } catch {
-    return false;
-  }
+    if (url.protocol === `${SCHEME}:` && url.host === HOST && !url.username && !url.password) return url;
+  } catch { /* malformed URL */ }
+  return null;
 }
 
-// Only the explicitly known project link can leave the app; never pass arbitrary
-// schemes or URLs supplied by the remote page to the operating system.
 function isExternalUrl(value) {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && url.hostname === 'github.com' &&
-      !url.port && !url.username && !url.password &&
+    return url.origin === 'https://github.com' && !url.username && !url.password &&
       (url.pathname === '/Sebastixpas/Easy-Shooter' || url.pathname === '/Sebastixpas/Easy-Shooter/');
   } catch {
     return false;
   }
 }
 
-module.exports = { ORIGIN, isAppUrl, isExternalUrl };
+function navigationAllowed(value, unlocked) {
+  const url = appUrl(value);
+  return !!url && (url.pathname === '/launcher/' || (unlocked && ['/', '/app/', '/play.html'].includes(url.pathname)));
+}
+
+module.exports = { SCHEME, ORIGIN, SERVER_ORIGIN, GAME_SOCKET_ORIGIN, LAUNCHER_URL, MENU_URL, appUrl, isExternalUrl, navigationAllowed };

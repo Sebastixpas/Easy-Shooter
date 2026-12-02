@@ -176,3 +176,27 @@ test('lista pública de jugadores: sin datos privados, búsqueda y perfil indivi
   assert.ok(!('email' in one.json) && !('credits' in one.json));
   assert.equal((await call('GET', '/api/players/NoExiste')).status, 404);
 });
+
+test('ajustes privados por cuenta: inicio, validación y persistencia', async () => {
+  const create = name => call('POST', '/api/register', {body:{username:name,email:`${name}@example.test`,password:'secreto123'}});
+  const a = (await create('AjustesA')).json.token;
+  const b = (await create('AjustesB')).json.token;
+  assert.equal((await call('GET','/api/settings')).status,401);
+  assert.deepEqual((await call('GET','/api/settings',{token:a})).json,{settings:null});
+  assert.equal((await call('PUT','/api/settings',{token:a,body:{settings:[]}})).status,400);
+  const saved = await call('PUT','/api/settings',{token:a,body:{settings:{fov:110, quality:'high', bindings:{forward:'KeyI'}, unwanted:'discard'}}});
+  assert.equal(saved.status,200);
+  assert.equal(saved.json.settings.fov,100);
+  assert.equal(saved.json.settings.bindings.forward,'KeyI');
+  assert.equal(saved.json.settings.unwanted,undefined);
+  const login = await call('POST','/api/login',{body:{username:'AjustesA',password:'secreto123'}});
+  assert.deepEqual((await call('GET','/api/settings',{token:login.json.token})).json,saved.json);
+  assert.deepEqual((await call('GET','/api/settings',{token:b})).json,{settings:null});
+});
+
+test('política de versión es pública y no se cachea', async () => {
+  const result = await call('GET','/api/client-version?platform=linux-x64');
+  assert.equal(result.status,200);
+  assert.match(result.json.minimumVersion,/^\d+\.\d+\.\d+$/);
+  assert.equal(result.headers.get('cache-control'),'no-store');
+});

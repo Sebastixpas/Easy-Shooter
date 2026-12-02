@@ -133,6 +133,13 @@ ALTER TABLE accounts ADD COLUMN email TEXT;
 CREATE UNIQUE INDEX idx_accounts_email ON accounts(email COLLATE NOCASE) WHERE email IS NOT NULL;
 `,
   },
+  {
+    version: 4,
+    sql: `CREATE TABLE player_settings (
+      account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+      settings TEXT NOT NULL
+    );`,
+  },
 ];
 
 export function currentVersion(db) {

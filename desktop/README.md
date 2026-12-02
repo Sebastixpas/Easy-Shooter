@@ -1,4 +1,4 @@
-# Línea de Fuego para Windows y Linux
+# Easy-Shooter para Windows y Linux
 
 Cliente Electron instalable, independiente de la PWA: abre `https://sebastixpasdev.prod.page/app/` en su propia ventana. La aplicación remota gestiona registro, inicio de sesión, salas y juego; `/play.html` permanece en la ventana y utiliza HTTPS/WSS del mismo servidor. Necesita conexión, servidor operativo y soporte gráfico de Windows. No contiene copia local del juego ni funciona sin conexión. Las actualizaciones de la web llegan desde el servidor; las de Electron requieren distribuir otro instalador.
 

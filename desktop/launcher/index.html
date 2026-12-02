@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Easy-Shooter · Versión del cliente</title>
+  <link rel="stylesheet" href="/launcher/launcher.css">
+  <script src="/launcher/launcher.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><img src="/launcher/icon.png" width="48" height="48" alt=""><span>EASY-SHOOTER</span></header>
+    <div role="status" aria-live="polite" aria-atomic="true">
+      <h1 id="title">Comprobando la versión…</h1>
+      <p id="detail">Conectando con el servidor para comprobar si tu cliente puede iniciar.</p>
+    </div>
+    <p id="versions" hidden></p>
+    <div class="actions">
+      <button id="download" type="button" hidden>Abrir página de descarga</button>
+      <button id="retry" type="button" hidden>Reintentar</button>
+    </div>
+    <p id="feedback" role="status"></p>
+  </main>
+</body>
+</html>

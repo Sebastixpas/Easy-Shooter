@@ -12,7 +12,7 @@ const rejects = (p, status, re) => assert.rejects(p, (e) => e instanceof AppErro
 
 test('migraciones y catálogo sembrado (idempotente)', () => {
   const db = fresh();
-  assert.equal(db.prepare('SELECT MAX(version) v FROM schema_version').get().v, 3);
+  assert.equal(db.prepare('SELECT MAX(version) v FROM schema_version').get().v, 4);
   const c = getCatalog(db);
   assert.equal(c.weapons.length, 12);
   assert.equal(c.vehicles.length, 2);

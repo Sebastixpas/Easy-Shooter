@@ -10,9 +10,10 @@ import * as FX from './effects.js';
 import { makeSoldier, animateSoldier, makeBeacon, textSprite, M } from './models.js';
 import { modelsReady } from './assets.js';
 import { makeVehicle } from './vehicles.js';
-import { I, initInput, consume, endFrame, setEnabled, isTouch, setAdsToggle, syncAdsButton } from './input.js';
+import { I, initInput, consume, endFrame, setEnabled, isTouch, setAdsToggle, syncAdsButton, setBindings } from './input.js';
 import * as H from './hud.js';
 import * as A from './audio.js';
+import { normalizeSettings } from '/shared/preferences.js';
 
 const $ = H.$;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -24,9 +25,18 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const nowS = () => performance.now() / 1000;
 
 // ------------------------------------------------------------------ ajustes
-const settings = { sens: 1, fov: 78, vol: 0.7, quality: isTouch ? 'low' : 'med', invert: false, adsToggle: false, sfx: 1, amb: 0.7, music: 0.5 };
-try { Object.assign(settings, JSON.parse(localStorage.getItem('ldf_settings') || '{}')); } catch {}
-const saveSettings = () => { try { localStorage.setItem('ldf_settings', JSON.stringify(settings)); } catch {} };
+let cachedSettings;
+try { cachedSettings = JSON.parse(localStorage.getItem('ldf_settings') || 'null'); } catch {}
+const settings = normalizeSettings(cachedSettings || {quality: isTouch ? 'low' : 'med'});
+const saveSettings = async () => {
+  try { localStorage.setItem('ldf_settings', JSON.stringify(settings)); } catch {}
+  const token = lsGet('es_token');
+  if (!token) return;
+  try {
+    const response = await fetch('/api/settings', {method:'PUT', headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify({settings})});
+    if (!response.ok) throw new Error('sync');
+  } catch { H.notify('Ajustes guardados en este equipo; no se sincronizaron.'); }
+};
 
 // ------------------------------------------------------------------ estado
 const S = {
@@ -49,6 +59,7 @@ FX.initEffects(settings.quality);
 A.setVolume(settings.vol);
 A.setVolumes({ fx: settings.sfx, amb: settings.amb, music: settings.music });
 setAdsToggle(settings.adsToggle);
+setBindings(settings.bindings);
 $('loading')?.classList.add('hidden');
 
 // requestPointerLock puede rechazar (p. ej. si el usuario salió del bloqueo hace <1 s): se ignora sin ruido en consola
@@ -98,8 +109,11 @@ function loginMsg(text) {
 function connect(name, room) {
   loginMsg('Conectando…');
   S.name = name;
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const ws = new WebSocket(`${proto}//${location.host}/${room ? '?room=' + encodeURIComponent(room) : ''}`);
+  const socketUrl = new URL('/', window.EASY_SERVER?.baseUrl || location.origin);
+  socketUrl.protocol = socketUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+  if (room) socketUrl.searchParams.set('room', room);
+  if (window.EASY_SERVER?.version) socketUrl.searchParams.set('clientVersion', window.EASY_SERVER.version);
+  const ws = new WebSocket(socketUrl);
   S.ws = ws;
   ws.onopen = () => {
     const token = lsGet('es_token');
@@ -108,8 +122,9 @@ function connect(name, room) {
     ws.send(JSON.stringify(j));
   };
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
-  ws.onclose = () => {
+  ws.onclose = (e) => {
     if (S.dup) return;
+    if (e.code === 4406) { location.href = '/app/'; return; }
     if (S.joined) { alert('Se perdió la conexión con el servidor.'); location.reload(); }
     else loginMsg('No se pudo conectar al servidor.');
   };

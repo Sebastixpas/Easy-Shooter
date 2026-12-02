@@ -375,24 +375,46 @@ body { background: linear-gradient(135deg, #111c22, #0a1014 55%, #182126); }
 }
 @media (max-width: 440px) { .wrap { width: min(100% - 24px, 1160px); } .hero-cta > .btn { width: 100%; } .quickplay { padding: 20px; } .section { padding: 56px 0; } }
 
-/* Centro de operaciones: mosaicos apaisados y rectangulares. */
-.hero { min-height: 670px; padding: 70px 0 90px; overflow: hidden; }
-.hero-art { background: radial-gradient(ellipse at 65% 74%,rgba(139,162,158,.32),transparent 29%), radial-gradient(ellipse at 15% 45%,rgba(170,107,67,.32),transparent 26%),linear-gradient(145deg,#152d37,#0c171d 53%,#3e5152); filter:none; }
-.hero-art::after { background: linear-gradient(0deg,rgba(7,14,18,.94),transparent 45%),linear-gradient(90deg,rgba(5,13,18,.55),transparent); }
-.ops-heading { margin: 0 0 36px; }
-.ops-heading h1 { margin: 8px 0; font-size: clamp(2.2rem,5.2vw,4.4rem); }
-.ops-tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
-.ops-tile { position:relative; display:flex; flex-direction:column; align-items:flex-start; min-height:330px; padding:26px 22px 30px; text-align:left; color:#f6f8f8; text-decoration:none; background:linear-gradient(180deg,rgba(16,30,36,.84),rgba(24,34,39,.74)); border:1px solid rgba(231,244,244,.13); border-bottom:4px solid transparent; font:inherit; cursor:pointer; transition:background .18s,border-color .18s; }
-.ops-tile:hover,.ops-tile:focus-visible { background:rgba(93,113,117,.78); border-bottom-color:#f5f7f7; }
-.ops-tile-feature { background:linear-gradient(160deg,rgba(141,92,62,.72),rgba(12,24,30,.94)); }
-.ops-symbol { display:grid; place-items:center; align-self:center; flex:1; font-size:5.5rem; line-height:1; color:#f7f9f8; }
-.ops-tile strong { font-size:1.05rem; letter-spacing:.08em; }
-.ops-tile small { margin-top:10px; max-width:24ch; color:#d2dad9; line-height:1.5; }
-.download-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+/* Centro de operaciones: mosaico y emblema original de Easy-Shooter. */
+:root { --acc:#ffb44d; --acc-2:#ffd092; --acc-ink:#191109; --bg:#10171c; --bg-2:#172229; --display:"Arial Narrow","Roboto Condensed",system-ui,sans-serif; --mono:ui-monospace,monospace; }
+.site-header { border-bottom-color:#54606a; }
+.brand-mark { width:36px; height:36px; }
+.nav a { text-transform:uppercase; letter-spacing:.055em; font-size:.76rem; }
+.btn-primary { background:var(--acc); }
+.btn-primary:hover { background:var(--acc-2); }
+.hero { position:relative; min-height:0; padding:clamp(26px,5vw,68px) 0 34px; }
+.hero-art { background:radial-gradient(ellipse at 78% 42%,#4e717c 0%,transparent 46%),radial-gradient(ellipse at right bottom,#594639,transparent 40%),linear-gradient(115deg,#0d151d 24%,#253740); }
+.hero-art::after { background:linear-gradient(0deg,#10171c 1%,transparent 58%),repeating-linear-gradient(125deg,transparent 0 119px,#a8c4cf14 119px 120px,transparent 120px 200px); }
+.ops-hero { display:grid; grid-template-columns:minmax(0,1fr); position:relative; isolation:isolate; }
+.ops-heading { padding:clamp(25px,6vw,72px) 0 34px; align-self:center; z-index:1; }
+.eyebrow { font-family:var(--mono); font-size:.72rem; }
+.signal { width:9px; height:9px; background:var(--acc); transform:rotate(45deg); margin-right:3px; }
+.ops-heading h1 { font:950 clamp(2.35rem,8vw,7.15rem)/.88 var(--display); letter-spacing:-.075em; color:#f8faf8; margin:4px 0 0; }
+.ops-heading .tagline { color:#e9efee; }
+.brand-stamp { display:none; }
+.ops-tiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.ops-tile { position:relative; display:grid; justify-items:start; align-content:end; gap:3px; min-height:169px; padding:16px; color:#f6f8f8; text-decoration:none; background:linear-gradient(125deg,#263c46,#18252d 72%); border:1px solid #a7c4cb45; border-bottom:3px solid #a7c4cb38; transition:background .18s,border-color .18s; }
+.ops-tile:nth-child(3) { background:linear-gradient(125deg,#32454a,#1a262d 72%); }
+.ops-tile:nth-child(4) { background:linear-gradient(125deg,#304645,#1a282a 72%); }
+.ops-tile-feature { background:linear-gradient(125deg,#694c35,#382c27 72%); border-bottom-color:var(--acc); }
+.ops-tile:hover, .ops-tile:focus-visible { background:#344b55; border-color:var(--acc-2); }
+.ops-index { position:absolute; top:14px; left:16px; color:#c6d3d6; font:700 .69rem var(--mono); letter-spacing:.075em; }
+.ops-arrow { position:absolute; top:10px; right:14px; color:var(--acc-2); }
+.ops-symbol { width:31px; height:31px; margin-bottom:8px; color:var(--acc-2); fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }
+.ops-tile strong { text-transform:uppercase; font-size:clamp(.85rem,2.05vw,1rem); letter-spacing:.05em; overflow-wrap:anywhere; }
+.ops-tile small { color:#d1dedf; font-size:.8rem; line-height:1.4; max-width:23ch; }
+.download-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
 .download-card { padding:25px; min-height:190px; }
 .download-card h3 { font-size:1.2rem; letter-spacing:.08em; }
 .download-card p { color:var(--dim); margin:8px 0 18px; }
 .download-icon { float:right; color:var(--acc-2); font-size:2rem; }
 .download-unavailable { display:inline-flex; padding:9px 12px; border:1px solid var(--line); color:var(--dim); }
-@media(max-width:700px){.hero{min-height:0;padding:45px 0 60px}.ops-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-tile{min-height:220px;padding:16px}.ops-symbol{font-size:3.5rem}.download-grid{grid-template-columns:1fr}}
-@media(max-width:360px){.ops-tiles{grid-template-columns:1fr}.ops-tile{min-height:165px}.ops-symbol{font-size:3rem}}
+@media (min-width:750px) {
+  .ops-hero { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); align-items:center; }
+  .brand-stamp { display:block; justify-self:center; width:min(90%,415px); opacity:.93; mask-image:radial-gradient(ellipse closest-side,#000 68%,transparent 100%); }
+  .brand-stamp img { width:100%; height:auto; }
+  .ops-tiles { grid-column:1/-1; grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .ops-tile { min-height:190px; }
+}
+@media (max-width:749px) { .hero-art { background:linear-gradient(90deg,#10171ce8,#10171ca0),url('/assets/es-icon.webp') 100% 0 / min(75vw,380px) auto no-repeat,#29424d; } }
+@media (max-width:449px) { .brand-mark { width:27px; height:27px; } .download-grid { grid-template-columns:1fr; } .ops-heading .btn { width:auto; padding-inline:12px; min-height:44px; font-size:.86rem; } .ops-tile { padding:12px; } .ops-index { left:12px; } }

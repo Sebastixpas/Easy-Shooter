@@ -1,3 +1,4 @@
+import { DEFAULT_BINDINGS } from '/shared/preferences.js';
 // Entrada unificada: teclado/ratón (PC) y controles táctiles (móvil)
 export const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 1 || matchMedia('(pointer: coarse)').matches;
 
@@ -11,6 +12,8 @@ export const I = {
   touchLookScale: 1,
 };
 const keys = new Set();
+let bindings = DEFAULT_BINDINGS;
+export function setBindings(value) { bindings = value; keys.clear(); I.mx = I.my = 0; I.scoreboard = I.sprint = false; }
 let adsToggleMode = false;
 export function setAdsToggle(v) { adsToggleMode = v; }
 
@@ -18,31 +21,31 @@ export function consume(act) { if (I.pressed.has(act)) { I.pressed.delete(act); 
 export function endFrame() { I.lookDX = 0; I.lookDY = 0; I.pressed.clear(); }
 
 let enabled = false;
-export function setEnabled(v) { enabled = v; if (!v) { I.fire = false; I.mx = 0; I.my = 0; keys.clear(); } }
+export function setEnabled(v) { enabled = v; if (!v) { I.fire = false; I.mx = 0; I.my = 0; keys.clear(); I.scoreboard = I.sprint = false; } }
 
 export function initInput(canvas, handlers) {
   // ---------------------------------------- PC
   window.addEventListener('keydown', (e) => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
-    if (e.code === 'Tab') { e.preventDefault(); I.scoreboard = true; return; }
     if (!enabled) return;
+    const action = Object.keys(bindings).find((key) => bindings[key] === e.code);
+    if (!action || e.ctrlKey && !e.code.startsWith('Control') || e.altKey || e.metaKey) return;
+    e.preventDefault();
     if (e.repeat) return;
     keys.add(e.code);
-    const map = {
-      KeyR: 'reload', KeyQ: 'swap', Digit1: 'primary', Digit2: 'secondary', Digit3: 'gadgetWeapon', KeyF: 'gadget', KeyG: 'grenade',
-      KeyE: 'use', KeyX: 'seat', Space: 'jump', KeyC: 'crouch', ControlLeft: 'crouch', Enter: 'chat', KeyV: 'thirdperson',
-    };
-    if (map[e.code]) I.pressed.add(map[e.code]);
+    if (action === 'scoreboard') I.scoreboard = true;
+    else I.pressed.add(action);
     updKeys();
   });
   window.addEventListener('keyup', (e) => {
-    if (e.code === 'Tab') { I.scoreboard = false; return; }
+    if (e.code === bindings.scoreboard) I.scoreboard = false;
     keys.delete(e.code); updKeys();
   });
   function updKeys() {
-    I.mx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-    I.my = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-    I.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const down = (action) => Number(keys.has(bindings[action]));
+    I.mx = down('right') - down('left');
+    I.my = down('forward') - down('back');
+    I.sprint = Boolean(down('sprint'));
   }
   canvas.addEventListener('mousedown', (e) => {
     if (isTouch) return;
@@ -65,7 +68,7 @@ export function initInput(canvas, handlers) {
     I.locked = document.pointerLockElement === canvas;
     if (!I.locked) { I.fire = false; if (!adsToggleMode) I.ads = false; handlers.onUnlock && handlers.onUnlock(); }
   });
-  window.addEventListener('blur', () => { keys.clear(); updKeys(); I.fire = false; });
+  window.addEventListener('blur', () => { keys.clear(); updKeys(); I.fire = I.scoreboard = false; });
 
   if (isTouch) initTouch(handlers);
 }

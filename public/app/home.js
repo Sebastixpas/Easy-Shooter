@@ -1,5 +1,5 @@
 // Inicio: saludo, nivel/XP, JUGAR (mejor servidor), accesos, estadísticas, últimas partidas y ranking.
-import { api, session, esc, num, dec, avatar, icon, stateBlock, retryBtn, joinServer, bestServer, dateText, pwa, $, toast } from './lib.js';
+import { api, session, esc, num, dec, avatar, icon, stateBlock, retryBtn, joinServer, bestServer, dateText, pwa, $, on } from './lib.js';
 import { MAPS } from '/shared/maps.js';
 import { MODES } from '/shared/modes.js';
 
@@ -14,32 +14,27 @@ export async function mount(root, { navigate, signal }) {
   const pctXp = me ? (need ? Math.round(100 * me.xp_into_level / need) : 100) : 0;
 
   root.innerHTML = `
-  <div class="greet">
-    ${avatar(name, 'avatar-lg')}
-    <div class="grow"><p class="sub">${me ? esc(me.rank) : 'Invitado'}</p><h1>Hola, ${esc(name)}</h1></div>
+  <header class="home-mast"><div><p class="eyebrow">Easy-Shooter <span aria-hidden="true">/</span> Multijugador</p><h1>Centro de operaciones</h1></div><a class="operator" href="#/profile">
+    ${avatar(name)}
+    <span><small>${me ? esc(me.rank) : 'Invitado'}</small><b>${esc(name)}</b></span>
     ${me ? `<div class="lvl-badge" aria-label="Nivel ${me.level}"><small>Nivel</small><b class="num">${me.level}</b></div>` : ''}
-  </div>
+  </a></header>
   ${session.meError ? `<div class="form-error" role="alert" style="margin-bottom:16px">${icon('alert')}<span>No se pudo cargar tu perfil (${esc(session.meError.message)}). Mostramos lo que hay guardado.</span> <button type="button" class="btn-link" id="retryMe">Reintentar</button></div>` : ''}
   ${me ? `<div class="xp-box" aria-label="Experiencia">
       <div class="xp-top"><span><b>${num(me.xp)}</b> XP</span><span>${me.xp_to_next > 0 ? `${num(me.xp_to_next)} XP para el nivel ${me.level + 1}` : 'Nivel máximo'}</span></div>
       <div class="fill xp" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pctXp}" aria-label="Progreso al siguiente nivel"><i style="width:${pctXp}%"></i></div>
     </div>` : session.guest ? `<div class="guest-banner"><div><b>Estás jugando como invitado</b><p class="hint">Crea una cuenta gratis para guardar tu nivel, desbloquear armas y personalizar tus clases.</p></div><a class="btn btn-primary" href="#/login" id="toLogin">Crear cuenta</a></div>` : ''}
 
-  <section class="play-card" aria-labelledby="playH">
-    <div class="play-art" aria-hidden="true"><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="80"/><circle cx="100" cy="100" r="40"/><path d="M100 0v50M100 150v50M0 100h50M150 100h50"/></svg></div>
-    <h2 id="playH">Jugar</h2>
-    <div class="where" id="where" aria-live="polite"><span class="muted">Buscando el mejor servidor…</span></div>
-    <div class="play-cta">
-      <button type="button" class="btn btn-primary btn-lg" id="playBtn" disabled>${icon('play')}<span class="lbl-t">Inicio rápido</span></button>
-      <a class="btn btn-outline" href="#/servers">${icon('servers')}Elegir servidor</a>
-    </div>
-  </section>
-
-  <div class="sec-h"><h2>Accesos</h2></div>
-  <div class="quick-links">
-    <a class="qlink" href="#/servers">${icon('servers')}Servidores</a>
-    <a class="qlink" href="#/classes">${icon('classes')}Clases</a>
-    <a class="qlink" href="#/settings">${icon('settings')}Ajustes</a>
+  <div class="operations-grid">
+    <section class="play-card" aria-labelledby="playH">
+      <span class="play-index" aria-hidden="true">01 <b>//</b> RED MULTIJUGADOR</span>
+      <div class="play-content"><p class="eyebrow">Acceso prioritario</p><h2 id="playH">Despliegue</h2><p class="play-copy">Entra en la mejor sala disponible o elige dónde jugar.</p>
+      <div class="where" id="where" aria-live="polite"><span>Buscando el mejor servidor…</span></div>
+      <div class="play-cta"><button type="button" class="btn btn-primary btn-lg" id="playBtn" disabled>${icon('play')}Inicio rápido</button><a class="btn btn-outline" href="#/servers">Elegir servidor</a></div></div>
+    </section>
+    <nav class="quick-links" aria-label="Accesos rápidos">
+      ${[['servers', '02', 'Servidores', 'Explora salas y mapas'], ['classes', '03', 'Clases', 'Personaliza tu equipamiento'], ['settings', '04', 'Ajustes', 'Configura la partida']].map(([id, i, title, text]) => `<a class="qlink qlink-${id}" href="#/${id}"><span class="qlink-number" aria-hidden="true">${i} /</span>${icon(id)}<span class="qlink-copy"><strong>${title}</strong><small>${text}</small></span><span class="qlink-arrow" aria-hidden="true">↗</span></a>`).join('')}
+    </nav>
   </div>
 
   ${me ? `<div class="sec-h"><h2>Estadísticas</h2><a href="#/profile" class="hint">Ver perfil completo</a></div>
@@ -49,7 +44,7 @@ export async function mount(root, { navigate, signal }) {
     <div class="stat"><b>${num(me.matches)}</b><span>Partidas</span></div>
   </div>` : ''}
 
-  <div class="home-grid">
+  <div class="home-grid ${me ? '' : 'home-grid-guest'}">
     ${me ? `<section class="card" aria-labelledby="recH"><div class="card-h"><h2 class="card-t" id="recH">${icon('flag')}Últimas partidas</h2></div><div id="recent"></div></section>` : ''}
     <section class="card" aria-labelledby="lbH"><div class="card-h"><h2 class="card-t" id="lbH">${icon('trophy')}Mejores jugadores</h2></div><div id="lb"><div class="skel" style="height:220px"></div></div></section>
     <section class="card install-card" id="installCard" hidden><div><h2 class="card-t">${icon('download')}Instala la app</h2><p>Añádela a tu pantalla de inicio para abrir la versión web en una ventana propia cuando el navegador lo permita.</p></div><button type="button" class="btn btn-primary" data-install>${icon('download')}Instalar app</button></section>
@@ -60,7 +55,7 @@ export async function mount(root, { navigate, signal }) {
   const ic = $('#installCard', root);
   const syncInstall = () => { ic.hidden = !pwa.canInstall; };
   syncInstall();
-  const iv = setInterval(syncInstall, 1500);
+  const offInstall = on('pwa', syncInstall);
 
   // ---- recientes
   if (me) {
@@ -111,5 +106,5 @@ export async function mount(root, { navigate, signal }) {
     }
   };
   loadLb();
-  return () => clearInterval(iv);
+  return offInstall;
 }

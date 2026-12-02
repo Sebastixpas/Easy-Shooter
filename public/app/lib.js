@@ -156,7 +156,13 @@ export function tablistKeys(list) {
 }
 
 // ------------------------------------------------------------ unirse a un servidor
-export function joinServer(roomId) {
+export async function joinServer(roomId) {
+  if (session.token) {
+    try {
+      const { settings } = await api('/api/settings', { signal: AbortSignal.timeout(4000) });
+      if (settings) store.set('ldf_settings', JSON.stringify(settings));
+    } catch { /* Keep local settings if sync is temporarily unavailable. */ }
+  }
   const name = session.name || store.get(NAME_KEY) || '';
   if (name) store.set(NAME_KEY, name);
   const qs = new URLSearchParams({ room: roomId, autoplay: '1' });

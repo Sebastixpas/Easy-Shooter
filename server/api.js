@@ -3,6 +3,8 @@ import { register, login, logout, loginLimiter, cleanExpiredSessions } from './d
 import { getAccountByToken, getProfile, getUnlocked, getLoadouts, saveLoadout, getLeaderboard, listPlayers, getPublicProfile } from './db/progression.js';
 import { getCatalog } from './db/catalog.js';
 import { AppError } from './db/errors.js';
+import { normalizeSettings } from '../shared/preferences.js';
+import { clientVersionPolicy } from './client-version.js';
 
 const MAX_BODY = 8 * 1024;
 const CORS = {
@@ -98,6 +100,20 @@ export function createApi({ db, getServers } = {}) {
       const by = url.searchParams.get('by') || 'xp';
       if (!['xp', 'kills', 'score', 'wins'].includes(by)) throw new AppError(400, "Parámetro 'by' inválido (xp, kills, score o wins)");
       return { body: listPlayers(db, { q: url.searchParams.get('q') || '', by, limit: url.searchParams.get('limit') || 24, offset: url.searchParams.get('offset') || 0 }) };
+    },
+    'GET /api/client-version': async () => ({ body: clientVersionPolicy() }),
+    'GET /api/settings': async (req) => {
+      const { account } = authed(req);
+      const row = db.prepare('SELECT settings FROM player_settings WHERE account_id = ?').get(account.id);
+      return { body: { settings: row ? normalizeSettings(JSON.parse(row.settings)) : null } };
+    },
+    'PUT /api/settings': async (req) => {
+      const { account } = authed(req);
+      const { settings: raw } = await readBody(req);
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new AppError(400, 'Ajustes no válidos');
+      const settings = normalizeSettings(raw);
+      db.prepare('INSERT INTO player_settings(account_id,settings) VALUES (?,?) ON CONFLICT(account_id) DO UPDATE SET settings=excluded.settings').run(account.id, JSON.stringify(settings));
+      return { body: { settings } };
     },
     'GET /api/catalog': async () => ({ body: getCatalog(db) }),
     'GET /api/unlocks': async (req) => {

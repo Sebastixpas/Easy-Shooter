@@ -7,6 +7,7 @@ import { WebSocketServer } from 'ws';
 import { openDb } from './db/index.js';
 import { createApi } from './api.js';
 import { RoomManager } from './rooms.js';
+import { clientVersionPolicy, compareVersions } from './client-version.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -68,8 +69,16 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ server, maxPayload: 32 * 1024 });
 wss.on('connection', (ws, req) => {
-  let roomId = null;
-  try { roomId = new URL(req.url, 'http://x').searchParams.get('room'); } catch { /* sin sala */ }
+  const query = new URL(req.url || '/', 'http://localhost').searchParams;
+  const roomId = query.get('room');
+  const clientVersion = query.get('clientVersion');
+  if (clientVersion !== null || process.env.REQUIRE_CLIENT_VERSION === '1') {
+    const comparison = compareVersions(clientVersion, clientVersionPolicy().minimumVersion);
+    if (comparison === null || comparison < 0) {
+      ws.on('error', () => {});
+      return ws.close(4406, 'Actualización requerida');
+    }
+  }
   const game = (roomId && rooms.get(roomId)) || rooms.default();
   if (game.full()) {
     ws.send(JSON.stringify({ t: 'full' }));

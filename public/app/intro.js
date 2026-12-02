@@ -20,13 +20,7 @@ export async function mount(root, { navigate }) {
     <div class="parts" aria-hidden="true">${parts}</div>
     <button type="button" class="btn btn-outline intro-skip" id="introSkip">Saltar</button>
     <div class="intro-stage">
-      <svg class="intro-reticle" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
-        <circle class="ring ring-o" cx="100" cy="100" r="92"/>
-        <circle class="ring ring-m" cx="100" cy="100" r="70"/>
-        <g class="tick"><line class="t-n" x1="100" y1="6" x2="100" y2="58"/><line class="t-s" x1="100" y1="142" x2="100" y2="194"/><line class="t-w" x1="6" y1="100" x2="58" y2="100"/><line class="t-e" x1="142" y1="100" x2="194" y2="100"/></g>
-        <circle class="flash" cx="100" cy="100" r="30"/>
-        <circle class="dot" cx="100" cy="100" r="9"/>
-      </svg>
+      <img class="intro-emblem" src="/app/icons/icon-512.png" width="190" height="190" alt="" decoding="async">
       <h1 class="intro-logo" aria-label="EASY-SHOOTER">${letters}</h1>
       <p class="intro-tag">Shooter multijugador</p>
       <div class="intro-load">
