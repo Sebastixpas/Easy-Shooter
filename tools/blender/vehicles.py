@@ -252,7 +252,7 @@ def build_tank(team):
         for k in range(3):
             tm.cyl((sx * 1.18, 2.1, 0.0 + k * 0.1 - 0.5 + 0.3), 0.045, 0.3, dk, axis='x', seg=5, rot=None)
     tm.box((0.95, 2.1, 1.65), (0.12, 0.12, 0.12), dk)
-    tm.cyl((0.95, 3.3, 1.65), 0.018, 2.3, dk, axis='y', seg=4, r2=0.008)
+    tm.cyl((0.95, 2.85, 1.65), 0.014, 1.4, dk, axis='y', seg=4, r2=0.006)
     # faja de color y estrella en el techo
     star_decal(tm, (-0.1, 2.24, -0.2), 0.34, hexc(P['star']))
     tm.box((1.22, 1.95, 0.0), (0.02, 0.1, 1.5), st)

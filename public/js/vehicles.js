@@ -1,9 +1,42 @@
-// Vehículos (jeep y tanque). Modelos procedurales; pueden sustituirse por GLB de Blender (ver docs/ARTE.md)
+// Vehículos (jeep y tanque). Modelos GLB de Blender (tools/blender/vehicles.py) con fallback a primitivas.
+// makeVehicle(type, team) devuelve SIEMPRE el mismo contrato que usa main.js:
+//   { group, body, type, wheels[], [turret, gun, muzzle], [mg, mgP, mgMuzzle], [seatCam], def }
+// Si el GLB aún no cargó se crea con primitivas y se sustituye in situ cuando llega (mismo objeto `parts`).
 import * as THREE from 'three';
 import { VEHICLES } from '/shared/weapons.js';
 import { M, box, cyl } from './models.js';
+import { getVehicleModel, onWorldAssets } from './assets_world.js';
 
-export function makeVehicle(type, team) {
+const live = new Set();      // WeakRef<parts> de vehículos con primitivas pendientes de sustituir
+
+function applyModel(parts, type, team) {
+  const model = getVehicleModel(type, team);
+  if (!model) return false;
+  const g = parts.group;
+  while (g.children.length) g.remove(g.children[0]);
+  g.add(model);
+  const need = (n) => model.getObjectByName(n);
+  const body = need('body');
+  if (!body) return false;
+  parts.body = body;
+  parts.wheels = [];
+  for (let i = 0; i < 16; i++) { const w = need('wheel_' + i); if (w) parts.wheels.push(w); }
+  if (type === 'jeep') {
+    delete parts.turret; delete parts.gun; delete parts.muzzle;
+    parts.mg = need('mg'); parts.mgP = need('mgP'); parts.mgMuzzle = need('mgMuzzle');
+    const c0 = need('seatCam_0'), c1 = need('seatCam_1');
+    parts.seatCam = [c0 ? c0.position.clone() : new THREE.Vector3(0, 2.6, 0), c1 ? c1.position.clone() : new THREE.Vector3(0, 2.6, 0.6)];
+    if (!parts.mg || !parts.mgP || !parts.mgMuzzle) return false;
+  } else {
+    parts.turret = need('turret'); parts.gun = need('gun'); parts.muzzle = need('muzzle');
+    parts.mg = need('mg'); parts.mgP = need('mgP'); parts.mgMuzzle = need('mgMuzzle');
+    if (!parts.turret || !parts.gun || !parts.muzzle || !parts.mg || !parts.mgP || !parts.mgMuzzle) return false;
+  }
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+  return true;
+}
+
+function buildPrimitive(type, team) {
   const g = new THREE.Group();
   const def = VEHICLES[type];
   const body = new THREE.Group(); g.add(body);
@@ -64,6 +97,28 @@ export function makeVehicle(type, team) {
   // Humo cuando está dañado
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
   parts.def = def;
+  return parts;
+}
+
+export function makeVehicle(type, team) {
+  const parts = buildPrimitive(type, team);
+  // intento de GLB con una copia de seguridad: si el modelo está incompleto, se queda con las primitivas
+  const backup = { ...parts, wheels: parts.wheels.slice() };
+  const group = parts.group, kids = group.children.slice();
+  const ok = applyModel(parts, type, team);
+  if (!ok) {
+    group.clear(); for (const k of kids) group.add(k);
+    Object.assign(parts, backup);
+    const ref = new WeakRef(parts);
+    live.add(ref);
+    onWorldAssets(() => {
+      live.delete(ref);
+      const p = ref.deref();
+      if (!p) return;
+      const kids2 = p.group.children.slice(), bk = { ...p, wheels: p.wheels.slice() };
+      if (!applyModel(p, type, team)) { p.group.clear(); for (const k of kids2) p.group.add(k); Object.assign(p, bk); }
+    });
+  }
   return parts;
 }
 
