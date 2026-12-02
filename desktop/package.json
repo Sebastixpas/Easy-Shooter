@@ -1,0 +1,24 @@
+{
+  "name": "linea-de-fuego-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cliente de escritorio de Línea de Fuego",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "dist:win": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.sebastixpas.lineadefuego",
+    "productName": "Línea de Fuego",
+    "directories": { "output": "dist" },
+    "files": ["main.cjs", "navigation.cjs", "icon.png", "package.json"],
+    "win": { "target": ["nsis"], "icon": "icon.png" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  }
+}

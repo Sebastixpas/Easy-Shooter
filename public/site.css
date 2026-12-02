@@ -374,3 +374,25 @@ body { background: linear-gradient(135deg, #111c22, #0a1014 55%, #182126); }
   .hero { min-height: 0; padding: 58px 0; }
 }
 @media (max-width: 440px) { .wrap { width: min(100% - 24px, 1160px); } .hero-cta > .btn { width: 100%; } .quickplay { padding: 20px; } .section { padding: 56px 0; } }
+
+/* Centro de operaciones: mosaicos apaisados y rectangulares. */
+.hero { min-height: 670px; padding: 70px 0 90px; overflow: hidden; }
+.hero-art { background: radial-gradient(ellipse at 65% 74%,rgba(139,162,158,.32),transparent 29%), radial-gradient(ellipse at 15% 45%,rgba(170,107,67,.32),transparent 26%),linear-gradient(145deg,#152d37,#0c171d 53%,#3e5152); filter:none; }
+.hero-art::after { background: linear-gradient(0deg,rgba(7,14,18,.94),transparent 45%),linear-gradient(90deg,rgba(5,13,18,.55),transparent); }
+.ops-heading { margin: 0 0 36px; }
+.ops-heading h1 { margin: 8px 0; font-size: clamp(2.2rem,5.2vw,4.4rem); }
+.ops-tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+.ops-tile { position:relative; display:flex; flex-direction:column; align-items:flex-start; min-height:330px; padding:26px 22px 30px; text-align:left; color:#f6f8f8; text-decoration:none; background:linear-gradient(180deg,rgba(16,30,36,.84),rgba(24,34,39,.74)); border:1px solid rgba(231,244,244,.13); border-bottom:4px solid transparent; font:inherit; cursor:pointer; transition:background .18s,border-color .18s; }
+.ops-tile:hover,.ops-tile:focus-visible { background:rgba(93,113,117,.78); border-bottom-color:#f5f7f7; }
+.ops-tile-feature { background:linear-gradient(160deg,rgba(141,92,62,.72),rgba(12,24,30,.94)); }
+.ops-symbol { display:grid; place-items:center; align-self:center; flex:1; font-size:5.5rem; line-height:1; color:#f7f9f8; }
+.ops-tile strong { font-size:1.05rem; letter-spacing:.08em; }
+.ops-tile small { margin-top:10px; max-width:24ch; color:#d2dad9; line-height:1.5; }
+.download-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.download-card { padding:25px; min-height:190px; }
+.download-card h3 { font-size:1.2rem; letter-spacing:.08em; }
+.download-card p { color:var(--dim); margin:8px 0 18px; }
+.download-icon { float:right; color:var(--acc-2); font-size:2rem; }
+.download-unavailable { display:inline-flex; padding:9px 12px; border:1px solid var(--line); color:var(--dim); }
+@media(max-width:700px){.hero{min-height:0;padding:45px 0 60px}.ops-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-tile{min-height:220px;padding:16px}.ops-symbol{font-size:3.5rem}.download-grid{grid-template-columns:1fr}}
+@media(max-width:360px){.ops-tiles{grid-template-columns:1fr}.ops-tile{min-height:165px}.ops-symbol{font-size:3rem}}

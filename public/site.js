@@ -359,7 +359,7 @@ function renderServers(list) {
     const pct = s.maxHumans ? Math.min(100, Math.round((s.humans / s.maxHumans) * 100)) : 0;
     const tk = Array.isArray(s.tickets) ? s.tickets : [];
     const nextTxt = s.next ? `${s.next.map || ''}${s.next.mode ? ' · ' + s.next.mode : ''}` : '';
-    const label = `Abrir la aplicación para consultar ${s.name}`;
+    const label = `Información de descarga para jugar en ${s.name}`;
     return `<li class="card server">
       <div><h3>${esc(s.name)}</h3>
         <div class="tags"><span class="tag tag-acc">${esc(s.mode?.name || '')}</span><span class="tag">${esc(s.map?.name || '')}</span>${s.roundOver ? '<span class="tag tag-warn">Fin de ronda</span>' : ''}</div></div>
@@ -370,7 +370,7 @@ function renderServers(list) {
         ${tk.length === 2 ? `<div class="srv-row"><span>Tickets</span><b><span style="color:var(--us)">${num(tk[0])}</span> · <span style="color:var(--ru)">${num(tk[1])}</span></b></div>` : ''}
         ${nextTxt ? `<div class="srv-row"><span>Siguiente</span><span>${esc(nextTxt)}</span></div>` : ''}
       </div>
-      <a class="btn btn-outline btn-block" href="/app/" aria-label="${esc(label)}">Abrir aplicación</a>
+      <a class="btn btn-outline btn-block" href="#descargas" aria-label="${esc(label)}">Ver descargas</a>
     </li>`;
   }).join('') + '</ul>';
 }
