@@ -6,7 +6,8 @@ import {
 import { PL, TEAMS, SNAP_RATE } from '/shared/constants.js';
 import { WEAPONS, CLASSES, SIGHTS, VEHICLES, GADGETS, attachMods, weaponLabel } from '/shared/weapons.js';
 import * as R from './render.js';
-import { makeSoldier, animateSoldier, makeVehicle, makeBeacon, textSprite, M } from './models.js';
+import { makeSoldier, animateSoldier, makeBeacon, textSprite, M } from './models.js';
+import { makeVehicle } from './vehicles.js';
 import { I, initInput, consume, endFrame, setEnabled, isTouch, setAdsToggle, syncAdsButton } from './input.js';
 import * as H from './hud.js';
 import * as A from './audio.js';
