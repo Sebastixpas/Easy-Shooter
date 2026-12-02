@@ -277,11 +277,19 @@ export class Game {
       const B = this.world.bases[team];
       base = { x: B.x, z: B.z + (team === 0 ? 8 : -8), r: 13, yaw: B.yaw };
     }
-    let x = base.x, z = base.z;
+    let x = base.x, z = base.z, found = false;
     for (let i = 0; i < 20; i++) {
       const a = Math.random() * Math.PI * 2, rad = base.r * Math.sqrt(Math.random());
       const cx = base.x + Math.cos(a) * rad, cz = base.z + Math.sin(a) * rad;
-      if (!insideBox(cx, cz, terrainHeight(cx, cz))) { x = cx; z = cz; break; }
+      if (!insideBox(cx, cz, terrainHeight(cx, cz), 0.6)) { x = cx; z = cz; found = true; break; }
+    }
+    // Ningún punto libre en el radio: buscar en anillos crecientes (nunca aparecer dentro de un edificio)
+    for (let rad = base.r + 2; !found && rad <= base.r + 40; rad += 3) {
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2 + rad;
+        const cx = base.x + Math.cos(a) * rad, cz = base.z + Math.sin(a) * rad;
+        if (!insideBox(cx, cz, terrainHeight(cx, cz), 0.6)) { x = cx; z = cz; found = true; break; }
+      }
     }
     // Mirar hacia la bandera enemiga más cercana o hacia el centro
     let yaw = base.yaw;

@@ -537,152 +537,11 @@ export function followSun(x, z) {
   sun.target.position.set(x, 0, z);
 }
 
-// Limpia todos los efectos y proyectiles (cambio de mapa)
-export function clearEffects() {
-  for (const e of effects) {
-    scene.remove(e.m);
-    if (e.m.material !== tracerMat && e.type !== 'debris') e.m.material.dispose();
-    if (e.type === 'ring') e.m.geometry.dispose();
-  }
-  effects.length = 0;
-  pruneProjectiles(new Set());
-}
-
-// ------------------------------------------------------------------ efectos
-const effects = [];
-const tracerGeo = new THREE.BoxGeometry(0.035, 0.035, 1);
-tracerGeo.translate(0, 0, -0.5);
-const tracerMat = new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.85 });
-const sphereGeo = new THREE.IcosahedronGeometry(1, 1);
-const puffGeo = new THREE.BoxGeometry(1, 1, 1);
-
-export function tracer(o, e, color) {
-  const dx = e[0] - o[0], dy = e[1] - o[1], dz = e[2] - o[2];
-  const len = Math.hypot(dx, dy, dz);
-  if (len < 1) return;
-  const m = new THREE.Mesh(tracerGeo, color ? new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 }) : tracerMat);
-  m.position.set(o[0], o[1], o[2]);
-  m.lookAt(e[0], e[1], e[2]);
-  const seg = Math.min(len, 9);
-  m.scale.set(1, 1, seg);
-  scene.add(m);
-  effects.push({ type: 'tracer', m, o, d: [dx / len, dy / len, dz / len], len, seg, t: 0, speed: 420 });
-}
-export function impact(p, color = 0x8f8270) {
-  for (let i = 0; i < 4; i++) {
-    const m = new THREE.Mesh(puffGeo, new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.9 }));
-    m.position.set(p[0], p[1], p[2]);
-    m.scale.setScalar(0.08 + Math.random() * 0.1);
-    scene.add(m);
-    effects.push({ type: 'puff', m, v: [(Math.random() - 0.5) * 3, Math.random() * 3, (Math.random() - 0.5) * 3], t: 0, life: 0.45 });
-  }
-}
-export function explosion(p, big = 1) {
-  const fire = new THREE.Mesh(sphereGeo, new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 1 }));
-  fire.position.set(p[0], p[1], p[2]);
-  scene.add(fire);
-  effects.push({ type: 'boom', m: fire, t: 0, life: 0.45, size: 3.5 * big });
-  for (let i = 0; i < 8 * big; i++) {
-    const sm = new THREE.Mesh(sphereGeo, new THREE.MeshLambertMaterial({ color: 0x555049, transparent: true, opacity: 0.8 }));
-    sm.position.set(p[0] + (Math.random() - 0.5) * 2, p[1] + Math.random(), p[2] + (Math.random() - 0.5) * 2);
-    sm.scale.setScalar(0.6 + Math.random() * 0.8);
-    scene.add(sm);
-    effects.push({ type: 'smoke', m: sm, v: [(Math.random() - 0.5) * 3, 1.5 + Math.random() * 2.5, (Math.random() - 0.5) * 3], t: 0, life: 1.8 + Math.random() });
-  }
-  for (let i = 0; i < 10; i++) {
-    const m = new THREE.Mesh(puffGeo, M(0x3a332a));
-    m.position.set(p[0], p[1] + 0.3, p[2]);
-    m.scale.setScalar(0.15 + Math.random() * 0.15);
-    scene.add(m);
-    effects.push({ type: 'debris', m, v: [(Math.random() - 0.5) * 14, 4 + Math.random() * 9, (Math.random() - 0.5) * 14], t: 0, life: 1.4 });
-  }
-}
-export function ringPulse(p, color) {
-  const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2; m.position.set(p[0], p[1] + 0.2, p[2]);
-  scene.add(m);
-  effects.push({ type: 'ring', m, t: 0, life: 0.8 });
-}
-
-export function updateEffects(dt) {
-  for (let i = effects.length - 1; i >= 0; i--) {
-    const e = effects[i];
-    e.t += dt;
-    let dead = false;
-    if (e.type === 'tracer') {
-      const head = e.t * e.speed;
-      if (head - e.seg > e.len) dead = true;
-      else {
-        const start = Math.max(0, head - e.seg), end = Math.min(e.len, head);
-        e.m.position.set(e.o[0] + e.d[0] * start, e.o[1] + e.d[1] * start, e.o[2] + e.d[2] * start);
-        e.m.scale.z = Math.max(0.01, end - start);
-      }
-    } else if (e.type === 'puff' || e.type === 'debris' || e.type === 'smoke') {
-      const g = e.type === 'smoke' ? -0.3 : 9;
-      e.v[1] -= g * dt;
-      e.m.position.x += e.v[0] * dt; e.m.position.y += e.v[1] * dt; e.m.position.z += e.v[2] * dt;
-      if (e.type === 'smoke') { e.m.scale.multiplyScalar(1 + dt * 0.8); e.m.material.opacity = 0.7 * (1 - e.t / e.life); e.v[0] *= 0.98; e.v[2] *= 0.98; }
-      if (e.type === 'puff') e.m.material.opacity = 0.9 * (1 - e.t / e.life);
-      const gy = terrainHeight(e.m.position.x, e.m.position.z);
-      if (e.type === 'debris' && e.m.position.y < gy) { e.m.position.y = gy; e.v[0] *= 0.5; e.v[1] = 0; e.v[2] *= 0.5; }
-      if (e.t > e.life) dead = true;
-    } else if (e.type === 'boom') {
-      const k = e.t / e.life;
-      e.m.scale.setScalar(0.5 + e.size * k);
-      e.m.material.opacity = 1 - k;
-      e.m.material.color.setHSL(0.08 - k * 0.05, 1, 0.6 - k * 0.3);
-      if (k >= 1) dead = true;
-    } else if (e.type === 'ring') {
-      const k = e.t / e.life;
-      e.m.scale.setScalar(1 + k * 6);
-      e.m.material.opacity = 0.8 * (1 - k);
-      if (k >= 1) dead = true;
-    }
-    if (dead) {
-      scene.remove(e.m);
-      if (e.m.material !== tracerMat && e.type !== 'debris') e.m.material.dispose();
-      if (e.type === 'ring') e.m.geometry.dispose();
-      effects.splice(i, 1);
-    }
-  }
-}
-
-// Proyectiles visibles
-const projMeshes = new Map();
-export function syncProjectile(id, kind, x, y, z) {
-  let m = projMeshes.get(id);
-  if (!m) {
-    if (kind === 'gren') m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 0), M(0x3a4a2a));
-    else {
-      m = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, kind === 'shell' ? 0.6 : 0.8, 6), M(kind === 'shell' ? 0xc0a060 : 0x5a5f3a));
-      body.rotation.x = Math.PI / 2; m.add(body);
-      const glow = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), M(0xffb050, true));
-      glow.position.z = 0.4; m.add(glow);
-    }
-    m.userData.kind = kind;
-    scene.add(m); projMeshes.set(id, m);
-    m.userData.last = new THREE.Vector3(x, y, z);
-  }
-  const last = m.userData.last;
-  if (kind !== 'gren' && (x !== last.x || z !== last.z)) m.lookAt(x + (x - last.x), y + (y - last.y), z + (z - last.z));
-  m.position.set(x, y, z);
-  if (kind === 'rpg' && Math.random() < 0.6) {
-    const sm = new THREE.Mesh(sphereGeo, new THREE.MeshLambertMaterial({ color: 0xcccccc, transparent: true, opacity: 0.5 }));
-    sm.position.set(x, y, z); sm.scale.setScalar(0.25);
-    scene.add(sm);
-    effects.push({ type: 'smoke', m: sm, v: [0, 0.3, 0], t: 0, life: 1.0 });
-  }
-  last.set(x, y, z);
-}
-export function pruneProjectiles(alive) {
-  for (const [id, m] of projMeshes) if (!alive.has(id)) { scene.remove(m); projMeshes.delete(id); }
-}
-
 // ------------------------------------------------------------------ arma en primera persona
-let vm = null, vmKey = '';
+// (partículas, trazadores, impactos y explosiones viven ahora en effects.js)
+let vm = null, vmKey = '', vmLight = null;
 const VM_SCALE = 0.62;
-export const VMS = { kick: 0, swap: 0, reload: 0, sprint: 0, bob: 0, ads: 0, swayX: 0, swayY: 0 };
+export const VMS = { kick: 0, kickX: 0, swap: 0, reload: 0, reloadT: 0, sprint: 0, bob: 0, ads: 0, swayX: 0, swayY: 0, land: 0, side: 0, fire: 0, crouch: 0 };
 export function setViewWeapon(wid, sight, barrel, grip) {
   const key = [wid, sight, barrel, grip].join('|');
   if (key === vmKey) return;
@@ -690,34 +549,76 @@ export function setViewWeapon(wid, sight, barrel, grip) {
   if (vm) vmScene.remove(vm);
   vm = wid ? makeGun(wid, sight, barrel, grip) : null;
   if (vm) { vm.scale.setScalar(VM_SCALE); vmScene.add(vm); }
+  if (!vmLight) { vmLight = new THREE.PointLight(0xffb060, 0, 3, 2); vmScene.add(vmLight); }
 }
 export function viewmodelVisible(v) { if (vm) vm.visible = v; }
-export function vmFlash() { if (vm) { vm.userData.flash.visible = true; vm.userData.flash.rotation.z = Math.random() * 3; vm.userData.flashT = 0.05; } }
+export function vmFlash() {
+  if (!vm) return;
+  vm.userData.flash.visible = true; vm.userData.flash.rotation.z = Math.random() * 3;
+  const s = 0.8 + Math.random() * 0.7; vm.userData.flash.scale.set(s, s, s);
+  vm.userData.flashT = 0.045;
+  if (vmLight) vmLight.intensity = 1.6;
+}
+const _hip = new THREE.Vector3(0.2, -0.2, -0.62), _ads = new THREE.Vector3(), _vp = new THREE.Vector3();
+const sstep = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function updateViewmodel(dt) {
   if (!vm) return;
   const S = VMS;
-  const hip = new THREE.Vector3(0.2, -0.2, -0.62);
-  const ads = new THREE.Vector3(0, -vm.userData.sightY * VM_SCALE, -0.2);
-  const p = hip.clone().lerp(ads, S.ads);
+  _ads.set(0, -vm.userData.sightY * VM_SCALE, -0.2);
+  _vp.copy(_hip).lerp(_ads, S.ads);
   const bobAmt = (1 - S.ads * 0.85);
-  p.x += Math.sin(S.bob) * 0.012 * bobAmt;
-  p.y += Math.abs(Math.cos(S.bob)) * 0.012 * bobAmt;
-  p.x += S.swayX * (1 - S.ads * 0.8); p.y += S.swayY * (1 - S.ads * 0.8);
-  p.z += S.kick * 0.06;
-  p.y -= S.swap * 0.5 + S.reload * 0.08;
-  vm.position.copy(p);
+  const sp = S.sprint;
+  // balanceo al caminar (más amplio al correr)
+  _vp.x += Math.sin(S.bob) * (0.012 + sp * 0.02) * bobAmt;
+  _vp.y += Math.abs(Math.cos(S.bob)) * (0.012 + sp * 0.014) * bobAmt;
+  _vp.x += S.swayX * (1 - S.ads * 0.8); _vp.y += S.swayY * (1 - S.ads * 0.8);
+  // retroceso: el arma retrocede hacia la cámara y sube
+  _vp.z += S.kick * (0.075 - S.ads * 0.03);
+  _vp.y += S.kick * 0.012 + S.land * -0.05;
+  _vp.x += S.kickX * 0.01;
+  // cambio de arma: baja y vuelve a subir
+  _vp.y -= S.swap * 0.55; _vp.x += S.swap * 0.12;
+  // sprint: arma baja y de lado
+  _vp.y -= sp * 0.07; _vp.x -= sp * 0.06;
+  // recarga por fases: inclinar → sacar cargador (baja) → meter (golpe) → cerrojo
+  let rotX = S.kick * 0.13 - sp * 0.3, rotY = sp * 0.6, rotZ = sp * 0.3, rl = S.reload;
+  if (rl > 0.01) {
+    const r = S.reloadT;
+    const out = sstep(0, 0.18, r) * (1 - sstep(0.2, 0.34, r));
+    const down = sstep(0.18, 0.34, r) * (1 - sstep(0.55, 0.7, r));
+    const bump = Math.exp(-Math.pow((r - 0.62) * 22, 2));
+    const bolt = Math.exp(-Math.pow((r - 0.86) * 18, 2));
+    _vp.y -= rl * (0.07 + down * 0.1 + bump * -0.015);
+    _vp.x -= rl * down * 0.05;
+    _vp.z += rl * (bolt * 0.04 + bump * 0.02);
+    rotX += rl * (-0.25 - down * 0.35 + bump * 0.1 - out * 0.05);
+    rotZ += rl * (0.45 + down * 0.35 - bump * 0.12);
+    rotY += rl * down * 0.25;
+  }
+  vm.position.copy(_vp);
   const showRear = S.ads < 0.55;
   for (const o of vm.userData.rearList) o.visible = showRear;
-  vm.rotation.set(S.kick * 0.12 - S.reload * 0.5 - S.sprint * 0.3, S.sprint * 0.6, S.reload * 0.4 + S.sprint * 0.3);
+  vm.rotation.set(rotX + S.swayY * 1.5, rotY - S.swayX * 1.5, rotZ + S.kickX * 0.04 + S.swayX * 1.2);
   if (vm.userData.flashT !== undefined) {
     vm.userData.flashT -= dt;
     if (vm.userData.flashT <= 0) vm.userData.flash.visible = false;
+  }
+  if (vmLight) {
+    vmLight.position.set(vm.position.x, vm.position.y + 0.05, vm.position.z + vm.userData.muzzleZ * VM_SCALE - 0.05);
+    vmLight.intensity = Math.max(0, vmLight.intensity - dt * 40);
   }
 }
 // Posición aproximada de la boca del arma en el mundo (para el trazador)
 export function vmMuzzleWorld(out) {
   if (!vm) return out.copy(camera.position);
   tmpV.set(vm.position.x, vm.position.y + 0.02 * VM_SCALE, vm.position.z + vm.userData.muzzleZ * VM_SCALE);
+  tmpV.applyQuaternion(camera.quaternion);
+  return out.copy(camera.position).add(tmpV);
+}
+// Posición de expulsión de casquillos (lado derecho del arma)
+export function vmEjectWorld(out) {
+  if (!vm) return out.copy(camera.position);
+  tmpV.set(vm.position.x + 0.03, vm.position.y + 0.02, vm.position.z + vm.userData.muzzleZ * VM_SCALE * 0.35);
   tmpV.applyQuaternion(camera.quaternion);
   return out.copy(camera.position).add(tmpV);
 }

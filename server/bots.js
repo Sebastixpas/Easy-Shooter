@@ -260,9 +260,14 @@ export function updateBot(g, p, dt, t) {
   if (expected > 0.01 && moved < expected * 0.35) B.stuck += dt; else B.stuck = Math.max(0, B.stuck - dt * 0.5);
   if (B.stuck > 0.45) {
     B.stuck = 0;
-    B.detourUntil = t + rnd(0.8, 1.8);
-    B.detourAng = (Math.random() < 0.5 ? -1 : 1) * rnd(1.1, 2.0);
-    if (st.onGround && Math.random() < 0.35) st.vy = PL.jump;
+    // varios desvíos seguidos sin avanzar: dar media vuelta fuerte y elegir otro objetivo
+    if (!B.detourAnchor || Math.hypot(p.x - B.detourAnchor.x, p.z - B.detourAnchor.z) > 5) { B.detourAnchor = { x: p.x, z: p.z }; B.detours = 0; }
+    B.detours = (B.detours || 0) + 1;
+    const hard = B.detours >= 3;
+    B.detourUntil = t + rnd(0.8, 1.8) * (hard ? 1.8 : 1);
+    B.detourAng = (Math.random() < 0.5 ? -1 : 1) * (hard ? rnd(2.3, 3.0) : rnd(1.1, 2.0));
+    if (st.onGround && (hard || Math.random() < 0.35)) st.vy = PL.jump;
+    if (B.detours >= 5) { B.detours = 0; pickGoal(g, p); }
   }
   p.x = st.x; p.y = st.y; p.z = st.z; B.vy = st.vy; B.onGround = st.onGround;
   if (p.y < terrainHeight(p.x, p.z) - 3) p.y = terrainHeight(p.x, p.z);

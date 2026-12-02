@@ -1,0 +1,300 @@
+{
+ "building_house_stone": {
+  "ref": [
+   9.0,
+   4.5,
+   8.0
+  ],
+  "tris": 436,
+  "bytes": 39372
+ },
+ "building_house_stone2": {
+  "ref": [
+   10.0,
+   5.5,
+   7.0
+  ],
+  "tris": 714,
+  "bytes": 63288
+ },
+ "building_mid_stone": {
+  "ref": [
+   9.5,
+   8.5,
+   9.0
+  ],
+  "tris": 902,
+  "bytes": 79488
+ },
+ "building_adobe_a": {
+  "ref": [
+   8.0,
+   4.0,
+   8.0
+  ],
+  "tris": 796,
+  "bytes": 69844
+ },
+ "building_adobe_b": {
+  "ref": [
+   9.0,
+   8.0,
+   8.0
+  ],
+  "tris": 1028,
+  "bytes": 89448
+ },
+ "building_cabin_a": {
+  "ref": [
+   8.0,
+   4.5,
+   7.0
+  ],
+  "tris": 1296,
+  "bytes": 118940
+ },
+ "building_cabin_b": {
+  "ref": [
+   11.0,
+   7.5,
+   8.0
+  ],
+  "tris": 2588,
+  "bytes": 237676
+ },
+ "building_bunker": {
+  "ref": [
+   10.0,
+   3.8,
+   6.0
+  ],
+  "tris": 300,
+  "bytes": 27768
+ },
+ "building_apt_low": {
+  "ref": [
+   10.0,
+   7.0,
+   10.0
+  ],
+  "tris": 422,
+  "bytes": 37996
+ },
+ "building_apt_mid": {
+  "ref": [
+   10.0,
+   12.5,
+   10.0
+  ],
+  "tris": 810,
+  "bytes": 71036
+ },
+ "building_tower_a": {
+  "ref": [
+   10.0,
+   27.0,
+   10.0
+  ],
+  "tris": 524,
+  "bytes": 46528
+ },
+ "building_tower_b": {
+  "ref": [
+   10.0,
+   27.0,
+   10.0
+  ],
+  "tris": 2372,
+  "bytes": 204420
+ },
+ "building_hangar_a": {
+  "ref": [
+   16.0,
+   8.6,
+   12.0
+  ],
+  "tris": 792,
+  "bytes": 68992
+ },
+ "building_hangar_b": {
+  "ref": [
+   16.0,
+   8.6,
+   12.0
+  ],
+  "tris": 756,
+  "bytes": 67032
+ },
+ "building_warehouse_b": {
+  "ref": [
+   30.0,
+   9.5,
+   16.0
+  ],
+  "tris": 756,
+  "bytes": 67028
+ },
+ "tree_pine": {
+  "ref": null,
+  "tris": 192,
+  "bytes": 16628
+ },
+ "tree_pine_b": {
+  "ref": null,
+  "tris": 136,
+  "bytes": 12448
+ },
+ "tree_pine_snow": {
+  "ref": null,
+  "tris": 472,
+  "bytes": 37532
+ },
+ "tree_pine_snow_b": {
+  "ref": null,
+  "tris": 328,
+  "bytes": 27064
+ },
+ "tree_oak": {
+  "ref": null,
+  "tris": 152,
+  "bytes": 18764
+ },
+ "tree_oak_b": {
+  "ref": null,
+  "tris": 152,
+  "bytes": 18772
+ },
+ "tree_scrub": {
+  "ref": null,
+  "tris": 140,
+  "bytes": 17980
+ },
+ "tree_palm": {
+  "ref": null,
+  "tris": 204,
+  "bytes": 20148
+ },
+ "rock_a": {
+  "ref": null,
+  "tris": 40,
+  "bytes": 5512
+ },
+ "rock_b": {
+  "ref": null,
+  "tris": 40,
+  "bytes": 5512
+ },
+ "rock_c": {
+  "ref": null,
+  "tris": 20,
+  "bytes": 3328
+ },
+ "container": {
+  "ref": [
+   12.0,
+   2.6,
+   2.6
+  ],
+  "tris": 716,
+  "bytes": 58644
+ },
+ "crate": {
+  "ref": [
+   1,
+   1,
+   1
+  ],
+  "tris": 360,
+  "bytes": 32156
+ },
+ "sandbag": {
+  "ref": [
+   5.0,
+   1.15,
+   1.0
+  ],
+  "tris": 312,
+  "bytes": 28012
+ },
+ "barrier": {
+  "ref": [
+   3.0,
+   1.1,
+   0.6
+  ],
+  "tris": 80,
+  "bytes": 8712
+ },
+ "wall_ruin_a": {
+  "ref": [
+   8.0,
+   2.5,
+   0.7
+  ],
+  "tris": 232,
+  "bytes": 20340
+ },
+ "wall_ruin_b": {
+  "ref": [
+   8.0,
+   2.5,
+   0.7
+  ],
+  "tris": 232,
+  "bytes": 20340
+ },
+ "car_a": {
+  "ref": [
+   4.4,
+   1.5,
+   2.0
+  ],
+  "tris": 560,
+  "bytes": 48596
+ },
+ "car_b": {
+  "ref": [
+   4.4,
+   1.5,
+   2.0
+  ],
+  "tris": 616,
+  "bytes": 53732
+ },
+ "crane_leg": {
+  "ref": [
+   1.8,
+   24.0,
+   1.8
+  ],
+  "tris": 676,
+  "bytes": 58856
+ },
+ "crane_beam": {
+  "ref": [
+   22.0,
+   3.0,
+   2.4
+  ],
+  "tris": 852,
+  "bytes": 75260
+ },
+ "lamp": {
+  "ref": [
+   1.6,
+   5.9,
+   0.4
+  ],
+  "tris": 120,
+  "bytes": 11508
+ },
+ "flag_pole": {
+  "ref": [
+   2.0,
+   10.3,
+   2.0
+  ],
+  "tris": 260,
+  "bytes": 21896
+ }
+}

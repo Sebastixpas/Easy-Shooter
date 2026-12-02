@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { WEAPONS, SIGHTS } from '/shared/weapons.js';
 import { VEHICLES } from '/shared/weapons.js';
+import { getModel, onModelLoaded } from './assets.js';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
@@ -34,7 +35,7 @@ const TEAM_LOOK = [
   { uni: 0x57624a, vest: 0x34506f, helm: 0x3f4a36, band: 0x3b82f6, pants: 0x4d5641 },
   { uni: 0x6e604b, vest: 0x7a3a30, helm: 0x5a4f3d, band: 0xef4444, pants: 0x5f5340 },
 ];
-export function makeSoldier(team) {
+function makeSoldierPrimitive(team) {
   const L = TEAM_LOOK[team];
   const g = new THREE.Group();
   const skin = M(0xc99a76), boot = M(0x2b2620), gunM = M(0x2a2c2e);
@@ -64,8 +65,60 @@ export function makeSoldier(team) {
   cyl(rpg, 0.07, 1.1, M(0x4b5320), 0, 0, 0, 'z');
   const flash = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
   flash.position.set(0, 0, -0.5); flash.visible = false; gun.add(flash);
-  return { group: g, legL, legR, upper, aim, gun, rpg, flash, phase: Math.random() * 10 };
+  return { group: g, legL, legR, upper, aim, gun, rpg, flash, phase: Math.random() * 10, glb: false, parts: [legL, legR, upper] };
 }
+
+
+// --- Soldado desde GLB (tools/blender/soldier.py). Jerarquía: pelvis > legL, legR, upper > aim > head, gunMount, rpg.
+// animateSoldier espera legL/legR/upper como hijos directos del grupo (posición absoluta), así que se sacan de `pelvis`.
+const SOLDIER_KEY = ['soldier_us', 'soldier_ru'];
+function findNode(root, name) { let r = null; root.traverse((o) => { if (!r && o.name === name) r = o; }); return r; }
+function soldierFromGLB(team) {
+  const src = getModel(SOLDIER_KEY[team]);
+  if (!src) return null;
+  const root = src.clone(true);
+  const pelvis = findNode(root, 'pelvis'), legL = findNode(root, 'legL'), legR = findNode(root, 'legR');
+  const upper = findNode(root, 'upper'), aim = findNode(root, 'aim'), gun = findNode(root, 'gunMount'), rpg = findNode(root, 'rpg');
+  if (!pelvis || !legL || !legR || !upper || !aim || !gun || !rpg) return null;
+  const parts = [legL, legR, upper];
+  for (const n of parts) { n.position.add(pelvis.position); }
+  rpg.visible = false;
+  const flash = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+  flash.position.set(0, 0.015, -0.82); flash.visible = false; gun.add(flash);
+  return { parts, legL, legR, upper, aim, gun, rpg, flash };
+}
+const liveSoldiers = [];   // WeakRef de soldados creados con primitivas, para mejorarlos cuando llegue el GLB
+export function makeSoldier(team) {
+  const glb = soldierFromGLB(team);
+  if (glb) {
+    const g = new THREE.Group();
+    for (const n of glb.parts) g.add(n);
+    return { group: g, ...glb, phase: Math.random() * 10, glb: true };
+  }
+  const s = makeSoldierPrimitive(team);
+  s.team = team;
+  liveSoldiers.push(new WeakRef(s));
+  return s;
+}
+// Sustituye en caliente las primitivas por el GLB (el objeto `s` conserva su identidad; main.js no se entera).
+function upgradeSoldier(s) {
+  const glb = soldierFromGLB(s.team);
+  if (!glb) return;
+  for (const n of s.parts) s.group.remove(n);
+  const vis = { gun: s.gun.visible, rpg: s.rpg.visible };
+  Object.assign(s, glb, { glb: true });
+  for (const n of glb.parts) s.group.add(n);
+  s.gun.visible = vis.gun; s.rpg.visible = vis.rpg;
+}
+onModelLoaded((name) => {
+  const team = SOLDIER_KEY.indexOf(name);
+  if (team < 0) return;
+  for (let i = liveSoldiers.length - 1; i >= 0; i--) {
+    const s = liveSoldiers[i].deref();
+    if (!s) { liveSoldiers.splice(i, 1); continue; }
+    if (s.team === team && !s.glb) { upgradeSoldier(s); liveSoldiers.splice(i, 1); }
+  }
+});
 
 export function animateSoldier(s, speed, dt, crouch, pitch) {
   s.phase += dt * (2 + speed * 1.6);
@@ -80,7 +133,57 @@ export function animateSoldier(s, speed, dt, crouch, pitch) {
 }
 
 // ------------------------------------------------------------------ armas (vista en primera persona)
-export function makeGun(wid, sight = 'iron', barrel = 'none', grip = 'none') {
+// Accesorios (mira, boca del cañón, empuñadura) procedurales: se acoplan a g usando los puntos de montaje.
+// Devuelve la altura de la línea de mira y la z de la boca, ya con los accesorios aplicados.
+function addAccessories(g, W, sight, barrel, grip, o) {
+  const dark = M(0x26282b), metal = M(0x3d4146);
+  const t = W.model;
+  let { sightY, muzzleZ } = o;
+  const { railZ, muzzleY, gripZ, ironModel } = o;
+  // Miras
+  const S = SIGHTS[sight];
+  if (sight === 'reddot') {
+    box(g, 0.035, 0.02, 0.06, dark, 0, sightY, railZ);
+    box(g, 0.006, 0.045, 0.012, dark, -0.022, sightY + 0.032, railZ - 0.02);
+    box(g, 0.006, 0.045, 0.012, dark, 0.022, sightY + 0.032, railZ - 0.02);
+    box(g, 0.05, 0.006, 0.012, dark, 0, sightY + 0.056, railZ - 0.02);
+    box(g, 0.004, 0.004, 0.002, M(0xff2020, true), 0, sightY + 0.032, railZ - 0.03, false);
+    sightY += 0.032;
+  } else if (sight === 'holo') {
+    box(g, 0.05, 0.025, 0.09, dark, 0, sightY, railZ);
+    box(g, 0.006, 0.05, 0.006, dark, -0.03, sightY + 0.04, railZ - 0.03);
+    box(g, 0.006, 0.05, 0.006, dark, 0.03, sightY + 0.04, railZ - 0.03);
+    box(g, 0.066, 0.006, 0.006, dark, 0, sightY + 0.066, railZ - 0.03);
+    box(g, 0.008, 0.008, 0.002, M(0xff3030, true), 0, sightY + 0.04, railZ - 0.035, false);
+    sightY += 0.04;
+  } else if (S && S.scope) {
+    const len = sight === 'x8' ? 0.3 : 0.16, r = sight === 'x8' ? 0.032 : 0.028;
+    for (const dz of [-len * 0.3, len * 0.3]) box(g, 0.026, 0.05, 0.03, dark, 0, sightY + 0.012, railZ + dz);   // anillas de montaje
+    cyl(g, r, len, dark, 0, sightY + 0.035, railZ, 'z');
+    cyl(g, r * 1.3, 0.04, dark, 0, sightY + 0.035, railZ - len / 2, 'z');
+    sightY += 0.035;
+  } else if (!ironModel && t !== 'pistol' && t !== 'revolver' && t !== 'rpg') {
+    box(g, 0.012, 0.045, 0.012, metal, 0, sightY - 0.0025, muzzleZ + 0.12);
+    box(g, 0.012, 0.035, 0.02, metal, -0.017, sightY + 0.005, 0.05);
+    box(g, 0.012, 0.035, 0.02, metal, 0.017, sightY + 0.005, 0.05);
+    sightY += 0.02;
+  } else if (ironModel && t !== 'pistol' && t !== 'revolver' && t !== 'rpg') {
+    sightY += 0.02;
+  }
+  // Boca del cañón
+  if (barrel === 'suppressor' && !W.noAttach) { cyl(g, 0.03, 0.2, M(0x1c1c1c), 0, muzzleY, muzzleZ - 0.1, 'z'); muzzleZ -= 0.2; }
+  if (barrel === 'comp' && !W.noAttach) { box(g, 0.05, 0.05, 0.06, metal, 0, muzzleY, muzzleZ - 0.03); muzzleZ -= 0.06; }
+  if (barrel === 'heavy' && !W.noAttach) { box(g, 0.045, 0.045, 0.12, dark, 0, muzzleY, muzzleZ - 0.06); muzzleZ -= 0.12; }
+  if (grip === 'vertical' && !W.noAttach) box(g, 0.035, 0.11, 0.035, dark, 0, -0.08, gripZ);
+  if (grip === 'angled' && !W.noAttach) box(g, 0.035, 0.06, 0.09, dark, 0, -0.06, gripZ).rotation.x = -0.6;
+  if (grip === 'laser' && !W.noAttach) {
+    box(g, 0.03, 0.03, 0.08, dark, 0.045, 0.0, gripZ + 0.01);
+    box(g, 0.006, 0.006, 0.004, M(0x40ff40, true), 0.045, 0.0, gripZ - 0.035, false);
+  }
+  return { sightY, muzzleZ };
+}
+
+function makeGunPrimitive(wid, sight = 'iron', barrel = 'none', grip = 'none') {
   const W = WEAPONS[wid] || WEAPONS.ar74;
   const g = new THREE.Group();
   const dark = M(0x26282b), metal = M(0x3d4146), wood = M(W.wood ? 0x6b4a2b : 0x33363a), tan = M(0x8a7a5c);
@@ -143,43 +246,7 @@ export function makeGun(wid, sight = 'iron', barrel = 'none', grip = 'none') {
     box(g, 0.04, 0.06, 0.04, metal, 0.0, 0.1, -0.2);
     muzzleZ = -1.0; sightY = 0.13;
   }
-  // Miras
-  const S = SIGHTS[sight];
-  if (sight === 'reddot') {
-    box(g, 0.035, 0.02, 0.06, dark, 0, sightY, railZ);
-    box(g, 0.006, 0.045, 0.012, dark, -0.022, sightY + 0.032, railZ - 0.02);
-    box(g, 0.006, 0.045, 0.012, dark, 0.022, sightY + 0.032, railZ - 0.02);
-    box(g, 0.05, 0.006, 0.012, dark, 0, sightY + 0.056, railZ - 0.02);
-    box(g, 0.004, 0.004, 0.002, M(0xff2020, true), 0, sightY + 0.032, railZ - 0.03, false);
-    sightY += 0.032;
-  } else if (sight === 'holo') {
-    box(g, 0.05, 0.025, 0.09, dark, 0, sightY, railZ);
-    box(g, 0.006, 0.05, 0.006, dark, -0.03, sightY + 0.04, railZ - 0.03);
-    box(g, 0.006, 0.05, 0.006, dark, 0.03, sightY + 0.04, railZ - 0.03);
-    box(g, 0.066, 0.006, 0.006, dark, 0, sightY + 0.066, railZ - 0.03);
-    box(g, 0.008, 0.008, 0.002, M(0xff3030, true), 0, sightY + 0.04, railZ - 0.035, false);
-    sightY += 0.04;
-  } else if (S && S.scope) {
-    const len = sight === 'x8' ? 0.3 : 0.16, r = sight === 'x8' ? 0.032 : 0.028;
-    cyl(g, r, len, dark, 0, sightY + 0.035, railZ, 'z');
-    cyl(g, r * 1.3, 0.04, dark, 0, sightY + 0.035, railZ - len / 2, 'z');
-    sightY += 0.035;
-  } else if (t !== 'pistol' && t !== 'revolver' && t !== 'rpg') {
-    box(g, 0.012, 0.045, 0.012, metal, 0, sightY - 0.0025, muzzleZ + 0.12);
-    box(g, 0.012, 0.035, 0.02, metal, -0.017, sightY + 0.005, 0.05);
-    box(g, 0.012, 0.035, 0.02, metal, 0.017, sightY + 0.005, 0.05);
-    sightY += 0.02;
-  }
-  // Boca del cañón
-  if (barrel === 'suppressor' && !W.noAttach) { cyl(g, 0.03, 0.2, M(0x1c1c1c), 0, 0.02, muzzleZ - 0.1, 'z'); muzzleZ -= 0.2; }
-  if (barrel === 'comp' && !W.noAttach) { box(g, 0.05, 0.05, 0.06, metal, 0, 0.02, muzzleZ - 0.03); muzzleZ -= 0.06; }
-  if (barrel === 'heavy' && !W.noAttach) { box(g, 0.045, 0.045, 0.12, dark, 0, 0.02, muzzleZ - 0.06); muzzleZ -= 0.12; }
-  if (grip === 'vertical' && !W.noAttach) box(g, 0.035, 0.11, 0.035, dark, 0, -0.08, -0.35);
-  if (grip === 'angled' && !W.noAttach) box(g, 0.035, 0.06, 0.09, dark, 0, -0.06, -0.35).rotation.x = -0.6;
-  if (grip === 'laser' && !W.noAttach) {
-    box(g, 0.03, 0.03, 0.08, dark, 0.045, 0.0, -0.34);
-    box(g, 0.006, 0.006, 0.004, M(0x40ff40, true), 0.045, 0.0, -0.385, false);
-  }
+  ({ sightY, muzzleZ } = addAccessories(g, W, sight, barrel, grip, { sightY, muzzleZ, railZ, muzzleY: 0.02, gripZ: -0.35, ironModel: false }));
   // Brazos
   const sleeve = M(0x4d5641), glove = M(0x2b2620);
   const armR = box(g, 0.075, 0.075, 0.4, sleeve, 0.06, -0.17, 0.3); armR.rotation.x = -0.25; armR.castShadow = false;
@@ -193,6 +260,41 @@ export function makeGun(wid, sight = 'iron', barrel = 'none', grip = 'none') {
   flash.position.set(0, 0.02, muzzleZ - 0.05); flash.visible = false; g.add(flash);
   const flash2 = flash.clone(); flash2.rotation.y = Math.PI / 2; flash.add(flash2);
   g.userData = { sightY, muzzleZ, flash, rearList };
+  return g;
+}
+
+
+// --- Arma desde GLB (tools/blender/weapons.py). Mismo contrato de userData que la procedural.
+const GUN_KEY = (W) => (W.model === 'ar' && W.wood ? 'ar74' : W.model);
+function gunFromGLB(W, wid, sight, barrel, grip) {
+  const src = getModel('weapon_' + GUN_KEY(W));
+  if (!src) return null;
+  const g = new THREE.Group();
+  const m = src.clone(true);
+  const sm = findNode(m, 'sightMount'), mz = findNode(m, 'muzzle'), gm = findNode(m, 'gripMount');
+  if (!sm || !mz) return null;
+  const iron = findNode(m, 'ironSights'), stock = findNode(m, 'stock'), armR = findNode(m, 'armR'), armL = findNode(m, 'armL');
+  if (iron) iron.visible = sight === 'iron';
+  g.add(m);
+  const acc = addAccessories(g, W, sight, barrel, grip, {
+    sightY: sm.position.y, muzzleZ: mz.position.z, railZ: sm.position.z, muzzleY: mz.position.y,
+    gripZ: gm ? gm.position.z : -0.35, ironModel: true,
+  });
+  g.traverse((o) => { o.castShadow = false; });
+  const rearList = [stock, armR].filter(Boolean);
+  if (armL && (W.model === 'pistol' || W.model === 'revolver')) rearList.push(armL);
+  return { g, sightY: acc.sightY, muzzleZ: acc.muzzleZ, muzzleY: mz.position.y, rearList };
+}
+
+export function makeGun(wid, sight = 'iron', barrel = 'none', grip = 'none') {
+  const W = WEAPONS[wid] || WEAPONS.ar74;
+  const r = gunFromGLB(W, wid, sight, barrel, grip);
+  if (!r) return makeGunPrimitive(wid, sight, barrel, grip);
+  const g = r.g;
+  const flash = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
+  flash.position.set(0, r.muzzleY, r.muzzleZ - 0.05); flash.visible = false; g.add(flash);
+  const flash2 = flash.clone(); flash2.rotation.y = Math.PI / 2; flash.add(flash2);
+  g.userData = { sightY: r.sightY, muzzleZ: r.muzzleZ, flash, rearList: r.rearList, glb: true };
   return g;
 }
 

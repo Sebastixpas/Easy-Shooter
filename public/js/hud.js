@@ -122,11 +122,25 @@ export function setFlagsHud(flags, myTeam, ids) {
     fill.style.background = v === 0 ? 'transparent' : side === 0 ? 'var(--us)' : 'var(--ru)';
   });
 }
+let lastHp = 100, hpGhost = null;
 export function setHealth(hp) {
-  $('hpNum').textContent = Math.max(0, Math.ceil(hp));
+  const n = Math.max(0, Math.ceil(hp));
+  const num = $('hpNum');
+  if (num.textContent !== String(n)) num.textContent = n;
   const b = $('hpBar');
   b.style.width = Math.max(0, hp) + '%';
   b.style.background = hp > 60 ? '#e8ecef' : hp > 30 ? '#f5a524' : '#f05252';
+  const box = $('health');
+  box.classList.toggle('low', hp > 0 && hp <= 30);
+  box.classList.toggle('crit', hp > 0 && hp <= 15);
+  // barra "fantasma" que muestra cuánta vida se acaba de perder
+  if (!hpGhost || !hpGhost.isConnected) {
+    hpGhost = document.createElement('i'); hpGhost.className = 'hp-ghost';
+    b.parentNode.style.position = 'relative'; b.parentNode.appendChild(hpGhost);
+  }
+  if (hp < lastHp - 0.5) { hpGhost.style.transition = 'none'; hpGhost.style.width = Math.max(0, lastHp) + '%'; requestAnimationFrame(() => { hpGhost.style.transition = 'width .7s ease-out .25s'; hpGhost.style.width = Math.max(0, hp) + '%'; }); }
+  else if (hp > lastHp) { hpGhost.style.transition = 'none'; hpGhost.style.width = Math.max(0, hp) + '%'; }
+  lastHp = hp;
 }
 export function setAmmo(name, mag, reserve, gren, gadgetText, lowAmmo) {
   $('wName').textContent = name;
@@ -135,6 +149,27 @@ export function setAmmo(name, mag, reserve, gren, gadgetText, lowAmmo) {
   $('gren').textContent = '● ' + gren;
   $('gadgetInfo').textContent = gadgetText;
   $('reloadHint').classList.toggle('hidden', !lowAmmo);
+}
+let reloadEl = null, gadgetEl = null;
+// Progreso de recarga bajo la mira (0..1; null = oculto)
+export function setReload(p) {
+  if (!reloadEl || !reloadEl.isConnected) {
+    reloadEl = document.createElement('div'); reloadEl.className = 'x-reload hidden'; reloadEl.innerHTML = '<i></i>';
+    const hud = $('hud'); if (hud) hud.appendChild(reloadEl);
+  }
+  if (p === null) { reloadEl.classList.add('hidden'); return; }
+  reloadEl.classList.remove('hidden');
+  reloadEl.firstChild.style.width = (p * 100) + '%';
+}
+// Barra de enfriamiento del equipo de clase (0..1 = cargado; null = sin barra)
+export function setGadget(frac, ready) {
+  const box = $('equip'); if (!box) return;
+  if (!gadgetEl || !gadgetEl.isConnected) {
+    gadgetEl = document.createElement('div'); gadgetEl.className = 'x-gadget'; gadgetEl.innerHTML = '<i></i>';
+    box.appendChild(gadgetEl);
+  }
+  gadgetEl.style.display = frac === null ? 'none' : '';
+  if (frac !== null) { gadgetEl.firstChild.style.width = (frac * 100) + '%'; gadgetEl.classList.toggle('ready', !!ready); }
 }
 export function setCrosshair(spreadPx, visible) {
   const ch = $('crosshair');
@@ -146,9 +181,9 @@ export function setCrosshair(spreadPx, visible) {
   t.style.top = (-g - 8) + 'px'; b.style.top = g + 'px';
 }
 let hmTimer = 0;
-export function hitmarker(kind) {
+export function hitmarker(kind, veh = false) {
   const h = $('hitmarker');
-  h.className = 'show' + (kind === 'kill' ? ' kill' : kind === 'head' ? ' head' : '');
+  h.className = 'show' + (kind === 'kill' ? ' kill' : kind === 'head' ? ' head' : '') + (veh ? ' veh' : '');
   clearTimeout(hmTimer);
   hmTimer = setTimeout(() => { h.className = ''; }, kind === 'kill' ? 320 : 140);
   if (h.animate) h.animate([{ transform: `scale(${kind === 'kill' ? 1.9 : 1.45})` }, { transform: 'scale(1)' }], { duration: kind === 'kill' ? 260 : 130, easing: 'ease-out' });
@@ -174,21 +209,61 @@ function vignette() {
   }
   return vigEl;
 }
-export function damageDir(angle) {
+// Indicador direccional: arco rojo hacia el agresor (más grueso/opaco cuanto más daño); dmg en puntos de vida
+export function damageDir(angle, dmg = 15) {
+  const box = $('dmgDirs');
+  while (box.children.length > 6) box.firstChild.remove();
+  const k = Math.min(1, dmg / 45);
   const d = document.createElement('div');
   d.className = 'dd';
   d.style.transform = `rotate(${angle}rad)`;
-  $('dmgDirs').appendChild(d);
+  d.style.borderTopWidth = (5 + k * 8) + 'px';
+  d.style.opacity = String(0.7 + k * 0.3);
+  box.appendChild(d);
   requestAnimationFrame(() => { d.style.opacity = '0'; });
-  setTimeout(() => d.remove(), 1300);
+  setTimeout(() => d.remove(), 1500);
   const f = $('dmgFlash');
-  f.style.transition = 'none'; f.style.boxShadow = 'inset 0 0 140px rgba(200,0,0,.55)';
-  requestAnimationFrame(() => { f.style.transition = 'box-shadow .6s'; f.style.boxShadow = 'inset 0 0 140px rgba(200,0,0,0)'; });
+  f.style.transition = 'none'; f.style.boxShadow = `inset 0 0 ${120 + k * 80}px rgba(200,0,0,${0.35 + k * 0.4})`;
+  requestAnimationFrame(() => { f.style.transition = 'box-shadow .7s'; f.style.boxShadow = 'inset 0 0 140px rgba(200,0,0,0)'; });
   const v = vignette();
-  if (v.animate) v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
+  if (v.animate) v.animate([{ opacity: 0.5 + k * 0.5 }, { opacity: 0 }], { duration: 800, easing: 'ease-out' });
 }
-export function lowHealthVignette(hp) {
-  if (hp < 35) $('dmgFlash').style.boxShadow = `inset 0 0 160px rgba(160,0,0,${(35 - hp) / 60})`;
+let supEl = null;
+// Supresión: viñeta oscura breve cuando una bala pasa muy cerca
+export function suppress(k) {
+  if (!supEl || !supEl.isConnected) {
+    supEl = document.createElement('div');
+    supEl.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 40%,rgba(0,0,0,.55) 100%)';
+    const hud = $('hud'); if (hud) hud.insertBefore(supEl, hud.firstChild);
+  }
+  if (supEl.animate) supEl.animate([{ opacity: Math.min(1, 0.4 + k * 0.6) }, { opacity: 0 }], { duration: 450, easing: 'ease-out' });
+}
+export function lowHealthVignette(hp, t = 0) {
+  const f = $('dmgFlash');
+  if (hp > 0 && hp < 35) {
+    const pulse = hp < 20 ? 0.5 + 0.5 * Math.sin(t * 7) : 1;
+    f.style.transition = 'none';
+    f.style.boxShadow = `inset 0 0 160px rgba(160,0,0,${((35 - hp) / 60) * (0.7 + 0.3 * pulse)})`;
+    lowHpActive = true;
+  } else if (lowHpActive) { lowHpActive = false; f.style.transition = 'box-shadow .5s'; f.style.boxShadow = 'inset 0 0 120px rgba(200,0,0,0)'; }
+}
+let lowHpActive = false;
+// +100 "Baja enemiga" apilado cerca de la mira, con suma de puntos consecutivos
+let ptsEl = null, ptsSum = 0, ptsTimer = 0;
+export function pointsFeed(n, reason, extra) {
+  const hud = $('hud'); if (!hud) return;
+  if (!ptsEl || !ptsEl.isConnected) {
+    ptsEl = document.createElement('div'); ptsEl.className = 'x-pts';
+    ptsEl.innerHTML = '<b></b><span></span><em></em>';
+    hud.appendChild(ptsEl);
+  }
+  ptsSum = ptsTimer ? ptsSum + n : n;
+  clearTimeout(ptsTimer);
+  ptsEl.querySelector('b').textContent = '+' + ptsSum;
+  ptsEl.querySelector('span').textContent = reason + (extra ? ' · ' + extra : '');
+  ptsEl.querySelector('em').textContent = '';
+  ptsEl.classList.remove('show'); void ptsEl.offsetWidth; ptsEl.classList.add('show');
+  ptsTimer = setTimeout(() => { ptsTimer = 0; ptsEl.classList.remove('show'); }, 2200);
 }
 export function notify(text, cls = '') {
   const n = document.createElement('div');
@@ -235,6 +310,80 @@ export function setCapture(flag, v, myTeam, contested) {
   const bar = $('capBar');
   bar.style.width = (Math.abs(v) * 100) + '%';
   bar.style.background = v < 0 ? 'var(--us)' : v > 0 ? 'var(--ru)' : '#fff';
+}
+
+// ------------------------------------------------------------------ brújula y marcadores en el mundo
+let compassEl = null, markEl = null, markCtx = null;
+function ensureOverlays() {
+  const hud = $('hud'); if (!hud) return;
+  if (!compassEl || !compassEl.isConnected) {
+    compassEl = document.createElement('canvas'); compassEl.id = 'compass'; compassEl.width = 480; compassEl.height = 34;
+    hud.appendChild(compassEl);
+  }
+  if (!markEl || !markEl.isConnected) {
+    markEl = document.createElement('canvas'); markEl.id = 'markers';
+    hud.insertBefore(markEl, hud.firstChild);
+    markCtx = markEl.getContext('2d');
+  }
+  const w = innerWidth, h = innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  if (markEl.width !== Math.round(w * dpr) || markEl.height !== Math.round(h * dpr)) { markEl.width = Math.round(w * dpr); markEl.height = Math.round(h * dpr); markEl._dpr = dpr; }
+}
+export function setOverlayVisible(v) { ensureOverlays(); if (compassEl) compassEl.style.display = v ? '' : 'none'; if (markEl) markEl.style.display = v ? '' : 'none'; }
+// yaw: dirección de la vista; items: [{ kind:'flag'|'enemy'|'beacon', x, z, label, color }]
+export function drawCompass(me, yaw, items) {
+  ensureOverlays(); if (!compassEl) return;
+  const c = compassEl.getContext('2d'), W = compassEl.width, Hh = compassEl.height;
+  c.clearRect(0, 0, W, Hh);
+  const FOV = Math.PI * 1.1;                       // arco visible
+  const X = (a) => W / 2 - (a / FOV) * W;       // a > 0 = a la izquierda de la vista
+  c.font = 'bold 12px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  // marcas cada 15° y cardinales
+  for (let deg = 0; deg < 360; deg += 15) {
+    const a = wrapA(-(deg * Math.PI / 180 + yaw));   // 0° = norte (-Z); rumbo horario
+    if (Math.abs(a) > FOV / 2) continue;
+    const x = X(a), card = deg % 90 === 0;
+    c.strokeStyle = card ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.35)'; c.lineWidth = card ? 2 : 1;
+    c.beginPath(); c.moveTo(x, Hh - 8); c.lineTo(x, Hh - (card ? 16 : 12)); c.stroke();
+    if (card) { c.fillStyle = deg === 0 ? '#f5a524' : '#fff'; c.fillText(['N', 'E', 'S', 'O'][deg / 90], x, 9); }
+    else if (deg % 45 === 0) { c.fillStyle = 'rgba(255,255,255,.55)'; c.fillText(String(deg), x, 9); }
+  }
+  for (const it of items) {
+    const a = wrapA(Math.atan2(-(it.x - me.x), -(it.z - me.z)) - yaw);
+    if (Math.abs(a) > FOV / 2) continue;
+    const x = X(a);
+    c.fillStyle = it.color;
+    if (it.kind === 'flag') { c.beginPath(); c.arc(x, 20, 8, 0, 6.3); c.fill(); c.fillStyle = '#000'; c.fillText(it.label, x, 21); }
+    else { c.beginPath(); c.moveTo(x, 12); c.lineTo(x - 5, 24); c.lineTo(x + 5, 24); c.closePath(); c.fill(); }
+  }
+  c.fillStyle = '#f5a524'; c.beginPath(); c.moveTo(W / 2, Hh - 4); c.lineTo(W / 2 - 5, Hh); c.lineTo(W / 2 + 5, Hh); c.closePath(); c.fill();
+}
+const wrapA = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
+// items: [{ sx, sy, behind, kind, label, color, dist }] en píxeles CSS; los marcadores fuera de pantalla se omiten
+export function drawMarkers(items) {
+  ensureOverlays(); if (!markCtx) return;
+  const dpr = markEl._dpr || 1, g = markCtx;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, innerWidth, innerHeight);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const it of items) {
+    if (it.behind) continue;
+    const x = it.sx, y = it.sy;
+    if (x < 10 || y < 10 || x > innerWidth - 10 || y > innerHeight - 10) continue;
+    const dist = Math.round(it.dist);
+    if (it.kind === 'flag') {
+      g.fillStyle = 'rgba(8,11,15,.55)'; g.beginPath(); g.arc(x, y, 14, 0, 6.3); g.fill();
+      g.strokeStyle = it.color; g.lineWidth = 2.5; g.stroke();
+      g.fillStyle = '#fff'; g.font = 'bold 15px system-ui,sans-serif'; g.fillText(it.label, x, y + 1);
+      g.font = '600 11px system-ui,sans-serif'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText(dist + ' m', x, y + 25); g.shadowBlur = 0;
+    } else if (it.kind === 'enemy') {
+      g.fillStyle = it.color; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(x, y + 8); g.lineTo(x - 7, y - 5); g.lineTo(x + 7, y - 5); g.closePath(); g.fill(); g.stroke();
+      if (dist > 15) { g.font = '600 10px system-ui,sans-serif'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText(dist + ' m', x, y - 12); g.shadowBlur = 0; }
+    } else {
+      g.fillStyle = it.color; g.beginPath(); g.moveTo(x, y - 8); g.lineTo(x + 6, y); g.lineTo(x, y + 8); g.lineTo(x - 6, y); g.closePath(); g.fill();
+      g.font = '600 10px system-ui,sans-serif'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText(it.label + ' ' + dist + ' m', x, y + 18); g.shadowBlur = 0;
+    }
+  }
 }
 
 // ------------------------------------------------------------------ minimapa
