@@ -45,7 +45,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ salas: rooms.list(), humanos: rooms.totalHumans() }));
   }
-  if (url === '/') url = '/index.html';
+  if (url.endsWith('/')) url += 'index.html';   // / y /app/ sirven su index.html
   for (const [prefix, dir] of STATIC) {
     if (!url.startsWith(prefix)) continue;
     const file = path.normalize(path.join(dir, url.slice(prefix.length)));
@@ -56,6 +56,7 @@ const server = http.createServer((req, res) => {
         'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
         'Content-Length': st.size,
         'Cache-Control': prefix === '/lib/' ? 'public, max-age=86400' : 'no-cache',
+        ...(file.endsWith('.js') && path.basename(file) === 'sw.js' ? { 'Service-Worker-Allowed': '/app/' } : {}),
       });
       fs.createReadStream(file).pipe(res);
     });
