@@ -5,16 +5,22 @@ export function compareVersions(a,b) {
   for (let i=0;i<3;i++) if (aa[i]!==bb[i]) return Math.sign(aa[i]-bb[i]);
   return 0;
 }
+const bundledLatest = '1.2.1';
+const bundledMinimum = '1.1.0';
+const packagedReleases = new Set(['1.2.0', bundledLatest]);
+
 export function clientVersionPolicy(env = process.env) {
-  const latest = env.LINUX_LATEST_VERSION || '1.2.0';
-  const minimum = env.LINUX_MIN_VERSION || '1.1.0';
-  const versionsValid = compareVersions(latest,minimum);
+  let latest = env.LINUX_LATEST_VERSION || bundledLatest;
+  let minimum = env.LINUX_MIN_VERSION || bundledMinimum;
+  const order = compareVersions(latest, minimum);
+  if (order === null || order < 0) { latest = bundledLatest; minimum = bundledMinimum; }
   let downloadUrl = null;
   try {
-    const url = new URL(env.LINUX_DOWNLOAD_URL ?? (latest === '1.2.0'
-      ? 'https://github.com/Sebastixpas/WARPATH/releases/download/v1.2.0/WARPATH-1.2.0-x86_64.AppImage'
-      : ''));
+    const asset = packagedReleases.has(latest)
+      ? `https://github.com/Sebastixpas/WARPATH/releases/download/v${latest}/WARPATH-${latest}-x86_64.AppImage`
+      : '';
+    const url = new URL(env.LINUX_DOWNLOAD_URL ?? asset);
     if (url.protocol === 'https:' && !url.username && !url.password) downloadUrl = url.href;
   } catch {}
-  return {latestVersion:versionsValid === null || versionsValid < 0 ? '1.1.0' : latest, minimumVersion:versionsValid === null || versionsValid < 0 ? '1.1.0' : minimum, downloadUrl};
+  return {latestVersion:latest, minimumVersion:minimum, downloadUrl};
 }

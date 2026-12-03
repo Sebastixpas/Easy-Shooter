@@ -239,7 +239,7 @@ const activeSquadMark = () => S.squadMark?.until>nowS() ? S.squadMark : null;
 function onMsg(m) {
   switch (m.t) {
     case 'welcome':
-      S.id = m.id; S.team = m.team; S.joined = true;
+      S.id = m.id; S.team = m.team; S.joined = true; H.setMyTeam(S.team);
       if (m.account?.username) S.name = m.account.username;
       S.room = m.room || null;
       setRoom(m.map, m.mode, m.ticketMax ?? m.mode?.tickets);
@@ -269,7 +269,7 @@ function onMsg(m) {
       location.href = '/app/#/servers';
       break;
     case 'full': loginMsg('El servidor está lleno.'); break;
-    case 'teamset': S.team = m.team; S.beacon = null; removeBeacon(); H.openDeploy(deployCtx()); H.notify(`Ahora estás en ${TEAMS[m.team].name}`); break;
+    case 'teamset': S.team = m.team; H.setMyTeam(S.team); S.beacon = null; removeBeacon(); H.openDeploy(deployCtx()); H.notify(`Ahora estás en ${TEAMS[m.team].name}`); break;
     case 's': onSnap(m); break;
     case 'squads':
       S.squads=m.l;
@@ -417,7 +417,7 @@ function onSnap(m) {
   const seen = new Set();
   for (const a of m.pl) {
     const id = a[0];
-    if (id === S.id) { S.prot = !!(a[7] & 16); if (S.team !== a[1]) S.team = a[1]; continue; }
+    if (id === S.id) { S.prot = !!(a[7] & 16); if (S.team !== a[1]) { S.team = a[1]; H.setMyTeam(S.team); } continue; }
     seen.add(id);
     let r = S.remotes.get(id);
     if (!r || r.team !== a[1]) {
@@ -1322,6 +1322,7 @@ function updateHud(t, zoom) {
   if (H.deployOpen()) H.setDeployButton(S.deadRemain, S.roundOver);
 }
 
+const setTextIf=(el,v)=>{ if(el && el.textContent!==v) el.textContent=v; };
 const keyLabel = action => settings.bindings[action].replace(/^(Key|Digit)/,'');
 function updateVehicleHud(v) {
   const def=VEHICLES[v.type], driver=S.vehicle.seat===0, cannon=v.type==='tank'&&driver;
@@ -1339,17 +1340,32 @@ function updateVehicleHud(v) {
   $('vehState').textContent=cannon?(count===0?'AGOTADA':S.cannonCd>0?'RECARGA':'LISTO'):'—';
   $('cannon').classList.toggle('hidden',!cannon);
   $('cannonBar').style.width=`${100*clamp(1-S.cannonCd/(TANK_AMMO[ammo]?.reload||def.cannonReload||1),0,1)}%`;
-  $('vehRange').textContent=cannon&&S.vehicleRange!==null&&Number.isFinite(S.vehicleRange)?`${Math.round(S.vehicleRange)} m`:'—';
+  let range = cannon ? S.vehicleRange : null;
+  if (!driver) {
+    const p = R.camera.position;
+    const [dx, dy, dz] = dirFromAngles(S.me.yaw, S.me.pitch);
+    const hit = raycast(p.x, p.y, p.z, dx, dy, dz, 400, 2);
+    if (hit < 400) range = hit;
+  }
+  $('vehRange').textContent=Number.isFinite(range)?`${Math.round(range)} m`:'—';
   $('vehFov').textContent=`×${(settings.fov/R.camera.fov).toFixed(1)}`;
   $('vehProt').textContent=tank?(S.you[9]<0?'APAGADA':S.you[8]>0?`${Math.ceil(S.you[8])} s`:S.you[9]>0?`LISTA · ${S.you[9]}`:'SIN CARGAS'):'—';
   $('vehSmoke').textContent=tank?(S.you[10]>0?`${Math.ceil(S.you[10])} s`:`${S.you[11]} cargas`):'—';
   $('vehHelp').textContent=tank ? (isTouch?'Tanque: usa los mandos HE/AP, APS y humo.':`${driver?keyLabel('swap')+' munición · ':''}${keyLabel('gadget')} APS · ${keyLabel('grenade')} humo`) : '';
-  const c=$('vehAz'), g=c.getContext('2d'), az=(((-viewYaw()*180/Math.PI)%360)+360)%360;
-  g.clearRect(0,0,c.width,c.height);g.fillStyle='#e6edf5';g.textAlign='center';g.font='14px monospace';
-  for(let i=Math.floor((az-48)/5)*5;i<az+48;i+=5){const x=c.width/2+(i-az)*6;g.fillRect(x,23,1,i%15===0?12:6);if(i%15===0)g.fillText(`${(i+360)%360}`,x,18);}
-  g.fillStyle='#6db3ff';g.fillRect(c.width/2-1,23,3,20);
-  const ty=v.type==='tank' ? ((-(S.myVeh?.yaw ?? v.cur?.yaw ?? 0)-(S.myVeh?.ty ?? v.cur?.ty ?? 0))*180/Math.PI+360)%360 : az;
-  g.fillText(`${Math.round(az)}° · T ${Math.round(ty)}°`,c.width/2,45);
+  // estado del cañón con clase (colores del HUD) y protección activa
+  const stCls=!cannon?'':count===0?'empty':S.cannonCd>0?'busy':'ready';
+  $('vehState').className=stCls;
+  $('vehProt').className=!tank?'off':S.you[9]<0?'off':S.you[9]===0?'warn':'on';
+  // escala de azimut: rumbo real de la vista; en tanque, además el rumbo de la torreta
+  const items=[];
+  if(info_hasFlags()) FLAGS.forEach((f,i)=>{ const o=S.flags[i]?S.flags[i][0]:-1; items.push({x:f.x,z:f.z,label:f.id,color:H.ownerColor(o)}); });
+  const az=((-viewYaw()*180/Math.PI)%360+360)%360;
+  const ty=v.type==='tank'?(((-((S.myVeh?.yaw ?? v.cur?.yaw ?? 0)+(S.myVeh?.ty ?? v.cur?.ty ?? 0)))*180/Math.PI)%360+360)%360:null;
+  H.drawVehAzimuth(S.me, viewYaw(), items, `${String(Math.round(az)%360).padStart(3,'0')}°`);
+  setTextIf($('vehTurret'), ty===null?'':`TORRETA ${String(Math.round(ty)%360).padStart(3,'0')}°`);
+  // retícula balística: marcas de caída con la velocidad y gravedad reales de la munición activa
+  const A2=cannon?TANK_AMMO[ammo||'he']:null;
+  H.drawVehReticle({ ballistic:A2?{speed:A2.speed,gravity:A2.gravity}:null, fovDeg:R.camera.fov });
 }
 
 // ------------------------------------------------------------------ bucle principal

@@ -1,6 +1,6 @@
 // Interfaz: HUD, minimapa, marcador, menú de despliegue, pantalla de fin de ronda
 import { WEAPONS, CLASSES, SECONDARIES, SIGHTS, BARRELS, GRIPS, GADGETS, VEHICLES, weaponLabel } from '/shared/weapons.js';
-import { TEAMS } from '/shared/constants.js';
+import { TEAMS, SQUAD } from '/shared/constants.js';
 import { unlockLevel, restrictLoadout, attachmentAllowed, sightAllowed, xpForLevel } from '/shared/progression.js';
 
 const $ = (id) => document.getElementById(id);
@@ -8,6 +8,16 @@ export { $ };
 let staticMap = null;
 let mapHalf = 200;               // metros representados a cada lado del centro en staticMap (400 px)
 const info = { mapName: '', modeName: '', ticketMax: 300, hasFlags: true, tdm: false, room: '' };
+// Colores relativos a MI equipo: aliado = azul, rival = rojo (como en BF4). El naranja no es color de marca.
+const C = { ally: '#3aa0ff', allyHi: '#8cc8ff', foe: '#ff4d4d', neutral: '#aab6c6', warn: '#ffc247', squad: '#61edbc' };
+const myTeamRef = { v: 0 };
+const ownerColor = (o) => (o < 0 ? C.neutral : o === myTeamRef.v ? C.ally : C.foe);
+const lum = (n) => 0.3 * ((n >> 16) & 255) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255);
+// Mapa en monocromo azul acero: conserva el relieve (luminancia) del tema pero unifica la paleta con la interfaz
+const steel = (n, k = 1) => { const l = Math.min(255, lum(n) * k); return `rgb(${(l * 0.52) | 0},${(l * 0.74 + 8) | 0},${Math.min(255, l + 22) | 0})`; };
+export { ownerColor };
+export function setMyTeam(t) { if (t === 0 || t === 1) { myTeamRef.v = t; document.body.dataset.myTeam = String(t); } }
+const tc = (team) => (team === myTeamRef.v ? 'ally' : 'foe');   // clase CSS relativa a mi bando
 const hex = (n) => '#' + (n & 0xffffff).toString(16).padStart(6, '0');
 const shadeHex = (n, k) => { const r = Math.min(255, ((n >> 16) & 255) * k), g = Math.min(255, ((n >> 8) & 255) * k), b = Math.min(255, (n & 255) * k); return `rgb(${r | 0},${g | 0},${b | 0})`; };
 
@@ -57,38 +67,38 @@ export function buildStaticMap(map) {
   const c = document.createElement('canvas');
   c.width = 400; c.height = 400;
   const g = c.getContext('2d');
-  const ground = map.style === 'urban' ? th.asphalt ?? 0x4a4b4e : map.style === 'port' ? th.grassA : th.grassA;
-  g.fillStyle = shadeHex(ground, map.style === 'urban' ? 1 : 0.62); g.fillRect(0, 0, 400, 400);
+  const ground = map.style === 'urban' ? th.asphalt ?? 0x4a4b4e : th.grassA;
+  g.fillStyle = steel(ground, map.style === 'urban' ? 0.9 : 0.62); g.fillRect(0, 0, 400, 400);
   if (map.style === 'urban') {
     const S = th.block || 36, H = th.blockHalf || 12;
-    g.fillStyle = shadeHex(th.grassB, 0.8);
+    g.fillStyle = steel(th.grassB, 0.75);
     for (let x = -Math.ceil(limit / S) * S; x <= limit; x += S)
       for (let z = -Math.ceil(limit / S) * S; z <= limit; z += S) g.fillRect(X(x - H), X(z - H), 2 * H * k, 2 * H * k);
   }
   // fuera del límite jugable
-  g.fillStyle = 'rgba(20,18,16,.62)';
+  g.fillStyle = 'rgba(3,6,10,.72)';
   const e = X(-limit), f = X(limit);
   g.fillRect(0, 0, 400, e); g.fillRect(0, f, 400, 400 - f); g.fillRect(0, e, e, f - e); g.fillRect(f, e, 400 - f, f - e);
-  g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5; g.strokeRect(e, e, f - e, f - e);
-  const kindCol = { rock: '#6b6a63', sand: '#8f8160', crate: '#7a6040', wall: '#8d877c', car: '#a05a4a', container: '#b0563f', crane: '#c8a830', hangar: '#8c9096' };
+  g.strokeStyle = 'rgba(140,200,255,.55)'; g.lineWidth = 1.5; g.strokeRect(e, e, f - e, f - e);
+  const kindK = { rock: 0.95, sand: 1.1, crate: 1.2, wall: 1.25, car: 1.3, container: 1.35, crane: 1.4, hangar: 1.25 };
   for (const b of map.boxes) {
-    if (b.k === 'tree') { g.fillStyle = shadeHex(th.leaf, 0.8); g.beginPath(); g.arc(X((b.x0 + b.x1) / 2), X((b.z0 + b.z1) / 2), Math.max(1.4, 2.2 * k), 0, 6.3); g.fill(); continue; }
-    g.fillStyle = kindCol[b.k] || (map.style === 'urban' ? shadeHex(b.c, 0.9) : '#b5ad9e');
+    if (b.k === 'tree') { g.fillStyle = steel(th.leaf, 0.75); const cx = X((b.x0 + b.x1) / 2), cz = X((b.z0 + b.z1) / 2), r = Math.max(1.2, 1.8 * k); g.fillRect(cx - r, cz - r, 2 * r, 2 * r); continue; }
+    g.fillStyle = steel(b.c ?? 0x8a8a8a, kindK[b.k] || (map.style === 'urban' ? 1.15 : 1.5));
     g.fillRect(X(b.x0), X(b.z0), Math.max(1.2, (b.x1 - b.x0) * k), Math.max(1.2, (b.z1 - b.z0) * k));
-  }
-  for (const [i, b] of map.bases.entries()) {
-    g.strokeStyle = i === 0 ? '#4f8ff7' : '#f05252'; g.lineWidth = 2;
-    g.beginPath(); g.arc(X(b.x), X(b.z), 22 * k, 0, 6.3); g.stroke();
   }
   staticMap = c;
   return c;
 }
 
 // ------------------------------------------------------------------ HUD básico
+let lastTk = [300, 300];
 export function setTickets(tk, maxT = info.ticketMax) {
-  $('tk0').textContent = tk[0]; $('tk1').textContent = tk[1];
-  $('tkb0').style.width = Math.max(0, 100 * tk[0] / maxT) + '%';
-  $('tkb1').style.width = Math.max(0, 100 * tk[1] / maxT) + '%';
+  lastTk = tk;
+  const a = tk[myTeamRef.v], b = tk[1 - myTeamRef.v];            // izquierda = mi bando (azul), derecha = rival (rojo)
+  const t = (id, v) => { const el = $(id); if (el.textContent !== String(v)) el.textContent = v; };
+  t('tk0', a); t('tk1', b);
+  $('tkb0').style.width = Math.max(0, 100 * a / maxT) + '%';
+  $('tkb1').style.width = Math.max(0, 100 * b / maxT) + '%';
 }
 let flagEls = null;
 function resetFlagsHud() {
@@ -97,11 +107,11 @@ function resetFlagsHud() {
   box.innerHTML = ''; flagEls = null;
   if (!info.hasFlags) {
     const d = document.createElement('div'); d.className = 'x-tdm'; d.textContent = 'BAJAS RESTANTES';
-    d.style.cssText = 'font-weight:800;font-size:11px;letter-spacing:.18em;opacity:.85;white-space:nowrap';
     box.appendChild(d);
   }
 }
 export function setFlagsHud(flags, myTeam, ids) {
+  if (myTeam !== undefined && myTeam !== myTeamRef.v) { setMyTeam(myTeam); setText2(); }
   if (!info.hasFlags || !flags.length) return;
   const box = $('flagsHud');
   if (!flagEls || flagEls.length !== flags.length) {
@@ -115,12 +125,16 @@ export function setFlagsHud(flags, myTeam, ids) {
   }
   flags.forEach(([owner, v], i) => {
     const el = flagEls[i];
-    el.style.borderColor = owner === 0 ? 'var(--us)' : owner === 1 ? 'var(--ru)' : '#fff6';
+    el.style.borderColor = owner < 0 ? '' : ownerColor(owner);
     const fill = el.firstChild;
     const side = v < 0 ? 0 : 1;
     fill.style.height = (Math.abs(v) * 100) + '%';
-    fill.style.background = v === 0 ? 'transparent' : side === 0 ? 'var(--us)' : 'var(--ru)';
+    fill.style.background = v === 0 ? 'transparent' : ownerColor(side);
   });
+}
+function setText2() {
+  const n = (id, v) => { const el = $(id); if (el && el.textContent !== v) el.textContent = v; };
+  n('tn0', TEAMS[myTeamRef.v].name); n('tn1', TEAMS[1 - myTeamRef.v].name); setTickets(lastTk);
 }
 let lastHp = 100, hpGhost = null;
 export function setHealth(hp) {
@@ -129,7 +143,7 @@ export function setHealth(hp) {
   if (num.textContent !== String(n)) num.textContent = n;
   const b = $('hpBar');
   b.style.width = Math.max(0, hp) + '%';
-  b.style.background = hp > 60 ? '#e8ecef' : hp > 30 ? '#f5a524' : '#f05252';
+  b.style.background = hp > 60 ? '#e6edf5' : hp > 30 ? C.warn : C.foe;
   const box = $('health');
   box.classList.toggle('low', hp > 0 && hp <= 30);
   box.classList.toggle('crit', hp > 0 && hp <= 15);
@@ -146,7 +160,7 @@ export function setAmmo(name, mag, reserve, gren, gadgetText, lowAmmo) {
   $('wName').textContent = name;
   $('mag').textContent = mag;
   $('reserve').textContent = reserve === null ? '' : '/' + reserve;
-  $('gren').textContent = '● ' + gren;
+  $('gren').textContent = '■ ' + gren;
   $('gadgetInfo').textContent = gadgetText;
   $('reloadHint').classList.toggle('hidden', !lowAmmo);
 }
@@ -192,8 +206,8 @@ export function hitmarker(kind, veh = false) {
   if (hud && hud.animate && (kind === 'kill' || kind === 'head')) {
     const r = document.createElement('div');
     r.className = 'x-hitring';
-    const col = kind === 'kill' ? '#ff3b3b' : '#f5a524';
-    r.style.cssText = `position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border:2px solid ${col};border-radius:50%;pointer-events:none`;
+    const col = kind === 'kill' ? C.foe : C.allyHi;
+    r.style.cssText = `position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px;border:2px solid ${col};pointer-events:none`;
     hud.appendChild(r);
     const a = r.animate([{ transform: 'scale(.6)', opacity: 0.9 }, { transform: 'scale(1.9)', opacity: 0 }], { duration: 380, easing: 'ease-out' });
     a.onfinish = () => r.remove();
@@ -278,10 +292,8 @@ export function killfeed(killer, victim, wid, head, myId) {
   const d = document.createElement('div');
   const mine = killer?.id === myId, died = victim?.id === myId;
   d.className = 'kf' + (mine || died ? ' me' : '') + (mine ? ' x-kf-kill' : '') + (died ? ' x-kf-death' : '') + (head ? ' x-kf-head' : '');
-  const k = killer && killer.id !== victim?.id ? `<span class="c${killer.team}">${esc(killer.name)}</span>` : '';
-  d.innerHTML = `${k}<span class="w">[${esc(weaponLabel(wid))}${head ? ' ✦' : ''}]</span><span class="c${victim?.team ?? 0}">${esc(victim?.name || '?')}</span>`;
-  if (mine) d.style.boxShadow = '0 0 8px rgba(245,165,36,.55)';
-  if (died) d.style.boxShadow = '0 0 8px rgba(240,82,82,.55)';
+  const k = killer && killer.id !== victim?.id ? `<span class="${tc(killer.team)}">${esc(killer.name)}</span>` : '';
+  d.innerHTML = `${k}<span class="w">[${esc(weaponLabel(wid))}${head ? ' ✦' : ''}]</span><span class="${tc(victim?.team ?? 0)}">${esc(victim?.name || '?')}</span>`;
   box.appendChild(d);
   if (d.animate) d.animate([{ transform: 'translateX(24px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' });
   while (box.children.length > 6) box.firstChild.remove();
@@ -289,7 +301,7 @@ export function killfeed(killer, victim, wid, head, myId) {
 }
 export function chatLine(name, team, msg) {
   const d = document.createElement('div');
-  d.innerHTML = `<span class="c${team}">${esc(name)}:</span> ${esc(msg)}`;
+  d.innerHTML = `<span class="${tc(team)}">${esc(name)}:</span> ${esc(msg)}`;
   const box = $('chatLog'); box.appendChild(d);
   while (box.children.length > 6) box.firstChild.remove();
   setTimeout(() => d.remove(), 8000);
@@ -309,7 +321,7 @@ export function setCapture(flag, v, myTeam, contested) {
   $('capLabel').textContent = label;
   const bar = $('capBar');
   bar.style.width = (Math.abs(v) * 100) + '%';
-  bar.style.background = v < 0 ? 'var(--us)' : v > 0 ? 'var(--ru)' : '#fff';
+  bar.style.background = v === 0 ? '#fff' : ownerColor(v < 0 ? 0 : 1);
 }
 
 // ------------------------------------------------------------------ brújula y marcadores en el mundo
@@ -344,7 +356,7 @@ export function drawCompass(me, yaw, items) {
     const x = X(a), card = deg % 90 === 0;
     c.strokeStyle = card ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.35)'; c.lineWidth = card ? 2 : 1;
     c.beginPath(); c.moveTo(x, Hh - 8); c.lineTo(x, Hh - (card ? 16 : 12)); c.stroke();
-    if (card) { c.fillStyle = deg === 0 ? '#f5a524' : '#fff'; c.fillText(['N', 'E', 'S', 'O'][deg / 90], x, 9); }
+    if (card) { c.fillStyle = deg === 0 ? '#6db3ff' : '#fff'; c.fillText(['N', 'E', 'S', 'O'][deg / 90], x, 9); }
     else if (deg % 45 === 0) { c.fillStyle = 'rgba(255,255,255,.55)'; c.fillText(String(deg), x, 9); }
   }
   for (const it of items) {
@@ -352,10 +364,10 @@ export function drawCompass(me, yaw, items) {
     if (Math.abs(a) > FOV / 2) continue;
     const x = X(a);
     c.fillStyle = it.color;
-    if (it.kind === 'flag') { c.beginPath(); c.arc(x, 20, 8, 0, 6.3); c.fill(); c.fillStyle = '#000'; c.fillText(it.label, x, 21); }
-    else { c.beginPath(); c.moveTo(x, 12); c.lineTo(x - 5, 24); c.lineTo(x + 5, 24); c.closePath(); c.fill(); }
+    if (it.kind === 'flag') { c.fillRect(x - 8, 12, 16, 16); c.fillStyle = '#031024'; c.fillText(it.label, x, 21); }
+    else { c.fillRect(x - 4, 14, 8, 10); }
   }
-  c.fillStyle = '#f5a524'; c.beginPath(); c.moveTo(W / 2, Hh - 4); c.lineTo(W / 2 - 5, Hh); c.lineTo(W / 2 + 5, Hh); c.closePath(); c.fill();
+  c.fillStyle = '#6db3ff'; c.fillRect(W / 2 - 4, Hh - 5, 8, 5);
 }
 const wrapA = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 // items: [{ sx, sy, behind, kind, label, color, dist }] en píxeles CSS; los marcadores fuera de pantalla se omiten
@@ -371,13 +383,13 @@ export function drawMarkers(items) {
     if (x < 10 || y < 10 || x > innerWidth - 10 || y > innerHeight - 10) continue;
     const dist = Math.round(it.dist);
     if (it.kind === 'flag') {
-      g.fillStyle = 'rgba(8,11,15,.55)'; g.beginPath(); g.arc(x, y, 14, 0, 6.3); g.fill();
-      g.strokeStyle = it.color; g.lineWidth = 2.5; g.stroke();
+      g.fillStyle = 'rgba(5,8,12,.7)'; g.fillRect(x - 14, y - 14, 28, 28);
+      g.strokeStyle = it.color; g.lineWidth = 2.5; g.strokeRect(x - 14, y - 14, 28, 28);
       g.fillStyle = '#fff'; g.font = 'bold 15px system-ui,sans-serif'; g.fillText(it.label, x, y + 1);
       g.font = '600 11px system-ui,sans-serif'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText(dist + ' m', x, y + 25); g.shadowBlur = 0;
     } else if (it.kind === 'enemy') {
       g.fillStyle = it.color; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 1.5;
-      g.beginPath(); g.moveTo(x, y + 8); g.lineTo(x - 7, y - 5); g.lineTo(x + 7, y - 5); g.closePath(); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(x - 7, y - 6); g.lineTo(x + 7, y - 6); g.lineTo(x + 7, y + 2); g.lineTo(x, y + 8); g.lineTo(x - 7, y + 2); g.closePath(); g.fill(); g.stroke();
       if (dist > 15) { g.font = '600 10px system-ui,sans-serif'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText(dist + ' m', x, y - 12); g.shadowBlur = 0; }
     } else {
       g.fillStyle = it.color; g.beginPath(); g.moveTo(x, y - 8); g.lineTo(x + 6, y); g.lineTo(x, y + 8); g.lineTo(x - 6, y); g.closePath(); g.fill();
@@ -386,65 +398,158 @@ export function drawMarkers(items) {
   }
 }
 
-// ------------------------------------------------------------------ minimapa
+// ------------------------------------------------------------------ minimapa (cuadrado; posiciones calculadas del mundo)
+// mates:[{x,z,squad}] · enemies:[{x,z}] (SOLO los detectados "spotted" por el servidor) · vehicles:[{x,z,yaw,type,color}]
+const MM_HALF = [0, 145, 95, 55];                  // metros desde el centro hasta el borde, por nivel de zoom
+const MMF = '900 12px Bahnschrift, "Arial Narrow", system-ui, sans-serif';
 export function drawMinimap(me, yaw, flags, flagDefs, mates, enemies, vehicles, beacon, settings, mark) {
-  const angle = settings.minimapRotate ? yaw : 0;
+  const rotate = settings.minimapRotate !== false, zoom = MM_HALF[settings.minimapZoom] ? settings.minimapZoom : 2;
   const c = $('minimap');
   const g = c.getContext('2d');
   const W = c.width, R = W / 2;
-  const s = R / [0,145,95,55][settings.minimapZoom];
-  $('mmZoomLbl').textContent = `ZOOM ${settings.minimapZoom}`;
-  $('mmModeLbl').textContent = settings.minimapRotate ? 'ROTA' : 'NORTE';
+  const s = R / MM_HALF[zoom];                       // px por metro
+  const ang = rotate ? yaw : 0;
+  const cs = Math.cos(ang), sn = Math.sin(ang);
+  const P = (x, z) => { const dx = x - me.x, dz = z - me.z; return [R + (dx * cs - dz * sn) * s, R + (dx * sn + dz * cs) * s]; };
+  const clampP = (x, y, pad) => [Math.min(W - pad, Math.max(pad, x)), Math.min(W - pad, Math.max(pad, y))];
+  const zl = $('mmZoomLbl'), ml = $('mmModeLbl');
+  const zt = `ZOOM ${zoom}`, mt = rotate ? 'ROTA' : 'NORTE';
+  if (zl.textContent !== zt) zl.textContent = zt;
+  if (ml.textContent !== mt) ml.textContent = mt;
   g.clearRect(0, 0, W, W);
+  g.fillStyle = '#070d15'; g.fillRect(0, 0, W, W);
   g.save();
-  g.fillStyle = '#101c28'; g.fillRect(0, 0, W, W);
-  g.translate(R, R);
-  g.rotate(angle);
+  g.translate(R, R); g.rotate(ang);
   if (staticMap) g.drawImage(staticMap, -(me.x + mapHalf) * s, -(me.z + mapHalf) * s, 2 * mapHalf * s, 2 * mapHalf * s);
-  // vehículos
-  for (const v of vehicles) {
-    g.save();
-    g.translate((v.x - me.x) * s, (v.z - me.z) * s);
-    g.rotate(-v.yaw);
-    g.fillStyle = v.color;
-    const L = v.type === 'tank' ? 7 : 5, Wd = v.type === 'tank' ? 4 : 3;
-    g.fillRect(-Wd / 2 * s * 1.3, -L / 2 * s * 1.3, Wd * s * 1.3, L * s * 1.3);
-    g.restore();
-  }
-  for (const m of mates) { g.fillStyle = m.squad ? '#61edbc' : '#4f8ff7'; dot(g, (m.x - me.x) * s, (m.z - me.z) * s, 3.2); }
-  for (const e of enemies) { g.fillStyle = '#ff4040'; dot(g, (e.x - me.x) * s, (e.z - me.z) * s, 3.2); }
-  if (mark) {g.fillStyle='#61edbc';g.fillRect((mark.x-me.x)*s-4,(mark.z-me.z)*s-4,8,8);}
-  if (beacon) { g.fillStyle = '#9ff'; dot(g, (beacon.x - me.x) * s, (beacon.z - me.z) * s, 3); }
   g.restore();
-  // banderas (letras sin rotar)
+  // cuadrícula táctica tenue
+  g.strokeStyle = 'rgba(140,190,255,.10)'; g.lineWidth = 1; g.beginPath();
+  for (let m = -300; m <= 300; m += 50) { const [x0, y0] = P(m, -300), [x1, y1] = P(m, 300), [x2, y2] = P(-300, m), [x3, y3] = P(300, m); g.moveTo(x0, y0); g.lineTo(x1, y1); g.moveTo(x2, y2); g.lineTo(x3, y3); }
+  g.stroke();
+  // vehículos (rectángulo orientado + T/J)
+  for (const v of vehicles) {
+    const [x, y] = P(v.x, v.z);
+    if (x < -12 || y < -12 || x > W + 12 || y > W + 12) continue;
+    const L = Math.max(10, (v.type === 'tank' ? 7 : 5) * s * 1.2), Wd = L * 0.6;
+    g.save(); g.translate(x, y); g.rotate(-v.yaw + ang);
+    g.fillStyle = v.color; g.fillRect(-Wd / 2, -L / 2, Wd, L);
+    g.strokeStyle = '#04101f'; g.lineWidth = 1.5; g.strokeRect(-Wd / 2, -L / 2, Wd, L);
+    g.restore();
+    g.fillStyle = '#04101f'; g.font = '900 9px Bahnschrift, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(v.type === 'tank' ? 'T' : 'J', x, y + 0.5);
+  }
+  // aliados: cuadrados; escuadrón: verde menta con borde blanco
+  for (const m of mates) {
+    const [x, y] = P(m.x, m.z);
+    if (x < -6 || y < -6 || x > W + 6 || y > W + 6) continue;
+    g.fillStyle = m.squad ? C.squad : C.ally; g.fillRect(x - 4, y - 4, 8, 8);
+    g.strokeStyle = m.squad ? '#fff' : '#04101f'; g.lineWidth = 1.3; g.strokeRect(x - 4, y - 4, 8, 8);
+  }
+  // enemigos: solo los que el servidor marca como detectados (disparan sin silenciador / spotted)
+  for (const e of enemies) {
+    const [x, y] = P(e.x, e.z);
+    g.fillStyle = C.foe; g.strokeStyle = '#2a0505'; g.lineWidth = 1.3;
+    g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 6, y); g.lineTo(x, y + 6); g.lineTo(x - 6, y); g.closePath(); g.fill(); g.stroke();
+  }
+  const tag = (pt, color, ch) => {
+    let [x, y] = P(pt.x, pt.z); [x, y] = clampP(x, y, 9);
+    g.fillStyle = color; g.fillRect(x - 7, y - 7, 14, 14); g.strokeStyle = '#04101f'; g.lineWidth = 1.5; g.strokeRect(x - 7, y - 7, 14, 14);
+    g.fillStyle = '#04101f'; g.font = '900 10px Bahnschrift, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, x, y + 0.5);
+  };
+  if (beacon) tag(beacon, '#9fe8ff', 'B');
+  if (mark) tag(mark, '#ffffff', '!');
+  // objetivos con su letra; se pegan al borde si quedan fuera
   flagDefs.forEach((f, i) => {
-    const dx = f.x - me.x, dz = f.z - me.z;
-    let sx = (dx * Math.cos(angle) - dz * Math.sin(angle)) * s, sy = (dx * Math.sin(angle) + dz * Math.cos(angle)) * s;
-    const d = Math.max(Math.abs(sx),Math.abs(sy));
-    if (d > R - 10) { sx *= (R - 10) / d; sy *= (R - 10) / d; }
+    let [x, y] = P(f.x, f.z); [x, y] = clampP(x, y, 11);
     const owner = flags[i] ? flags[i][0] : -1;
-    g.fillStyle = owner === 0 ? '#4f8ff7' : owner === 1 ? '#f05252' : '#ddd';
-    g.fillRect(R+sx-8,R+sy-8,16,16);
-    g.fillStyle = '#000'; g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(f.id, R + sx, R + sy + 1);
+    g.fillStyle = ownerColor(owner); g.fillRect(x - 10, y - 10, 20, 20);
+    g.strokeStyle = '#04101f'; g.lineWidth = 2; g.strokeRect(x - 10, y - 10, 20, 20);
+    g.fillStyle = '#031024'; g.font = MMF; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(f.id, x, y + 1);
   });
-  // yo
-  g.save();g.translate(R,R);g.rotate(angle-yaw);g.fillStyle='#e6edf5';
-  g.beginPath();g.moveTo(0,-7);g.lineTo(-5,5);g.lineTo(5,5);g.closePath();g.fill();g.restore();
+  // yo: flecha hacia donde miro (en norte fijo gira con la vista)
+  g.save(); g.translate(R, R); g.rotate(rotate ? 0 : -yaw);
+  g.fillStyle = '#fff'; g.strokeStyle = '#04101f'; g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke();
+  g.restore();
+  // marca del norte cuando el mapa rota
+  if (rotate) {
+    const nx = R + Math.sin(ang) * (R - 14), ny = R - Math.cos(ang) * (R - 14);
+    g.fillStyle = 'rgba(7,11,17,.9)'; g.fillRect(nx - 9, ny - 9, 18, 18);
+    g.fillStyle = '#6db3ff'; g.font = MMF; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', nx, ny + 1);
+  }
 }
-function dot(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fill(); }
+
+// ------------------------------------------------------------------ HUD de vehículo: azimut y retícula balística
+export const bearingDeg = (viewYaw) => (((-viewYaw * 180) / Math.PI) % 360 + 360) % 360;
+const CARD = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SO', 270: 'O', 315: 'NO' };
+// Escala de azimut con el rumbo REAL de la vista (0° = norte = -Z, horario). items: [{x,z,label,color}]; sub: texto bajo la escala
+export function drawVehAzimuth(me, viewYaw, items, sub = '') {
+  const cv = $('vehAz'); if (!cv) return;
+  const g = cv.getContext('2d'), W = cv.width, Hh = cv.height;
+  g.clearRect(0, 0, W, Hh);
+  const hdg = bearingDeg(viewYaw), SPAN = 90, ppd = W / SPAN;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let d = Math.floor((hdg - SPAN / 2) / 5) * 5; d <= hdg + SPAN / 2; d += 5) {
+    const x = W / 2 + (d - hdg) * ppd, dd = ((d % 360) + 360) % 360, major = dd % 15 === 0;
+    g.strokeStyle = dd % 45 === 0 ? '#fff' : major ? 'rgba(200,220,245,.85)' : 'rgba(150,180,220,.45)'; g.lineWidth = dd % 45 === 0 ? 2 : 1;
+    g.beginPath(); g.moveTo(x, Hh - 4); g.lineTo(x, Hh - (major ? 14 : 8)); g.stroke();
+    g.font = '700 13px Bahnschrift, "Arial Narrow", system-ui, sans-serif';
+    if (dd % 45 === 0) { g.fillStyle = '#fff'; g.fillText(CARD[dd], x, 24); }
+    else if (dd % 15 === 0) { g.fillStyle = 'rgba(190,210,235,.75)'; g.fillText(String(dd).padStart(3, '0'), x, 24); }
+  }
+  for (const it of items) {
+    const d = ((bearingDeg(Math.atan2(-(it.x - me.x), -(it.z - me.z))) - hdg + 540) % 360) - 180;
+    if (Math.abs(d) > SPAN / 2 - 2) continue;
+    const x = W / 2 + d * ppd;
+    g.fillStyle = it.color; g.fillRect(x - 8, 14, 16, 16);
+    g.fillStyle = '#031024'; g.font = '900 12px Bahnschrift, system-ui, sans-serif'; g.fillText(it.label, x, 22.5);
+  }
+  g.fillStyle = 'rgba(3,10,20,.95)'; g.fillRect(W / 2 - 34, 0, 68, 16);
+  g.strokeStyle = '#6db3ff'; g.lineWidth = 1.5; g.strokeRect(W / 2 - 34, 0.75, 68, 15);
+  g.fillStyle = '#fff'; g.font = '900 13px Bahnschrift, system-ui, sans-serif';
+  g.fillText(sub || (String(Math.round(hdg) % 360).padStart(3, '0') + '°'), W / 2, 8.5);
+  g.fillStyle = '#6db3ff'; g.fillRect(W / 2 - 3, Hh - 5, 6, 5);
+}
+// Retícula central: cruz con hueco + marcas de caída del proyectil calculadas con su velocidad y gravedad reales.
+// spec = { ballistic: {speed, gravity} | null, fovDeg }
+export function drawVehReticle(spec) {
+  const cv = $('vcross'); if (!cv) return;
+  const g = cv.getContext('2d'), W = cv.width, M = W / 2;
+  g.clearRect(0, 0, W, W);
+  g.shadowColor = '#000'; g.shadowBlur = 3;
+  const seg = (x1, y1, x2, y2) => { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+  g.strokeStyle = 'rgba(235,242,250,.92)'; g.lineWidth = 2;
+  seg(M - 150, M, M - 22, M); seg(M + 22, M, M + 150, M); seg(M, M - 110, M, M - 22);
+  g.lineWidth = 1.5;
+  for (let i = 1; i <= 5; i++) { seg(M - 22 - i * 25, M - 4, M - 22 - i * 25, M + 4); seg(M + 22 + i * 25, M - 4, M + 22 + i * 25, M + 4); }
+  g.fillStyle = '#6db3ff'; g.fillRect(M - 1.5, M - 1.5, 3, 3);
+  if (spec && spec.ballistic) {
+    const { speed, gravity } = spec.ballistic;
+    const pxPerRad = (innerHeight / 2) / Math.tan((spec.fovDeg * Math.PI / 180) / 2);
+    g.font = '700 11px Bahnschrift, system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    for (const d of [200, 350, 500]) {
+      const t = d / speed, drop = 0.5 * gravity * t * t;
+      const y = M + Math.atan2(drop, d) * pxPerRad;
+      if (y > W - 8) break;
+      const w = d === 350 ? 26 : 16;
+      g.strokeStyle = '#6db3ff'; g.lineWidth = 2; seg(M - w, y, M + w, y);
+      g.fillStyle = '#6db3ff'; g.fillText(String(d), M + w + 5, y);
+    }
+  }
+  g.shadowBlur = 0;
+}
 
 // ------------------------------------------------------------------ marcador
 export function renderScoreboard(roster, myId, show) {
   const el = $('scoreboard');
   el.classList.toggle('hidden', !show);
   if (!show) return;
-  const cols = [0, 1].map((t) => {
+  const cols = [myTeamRef.v, 1 - myTeamRef.v].map((t) => {
     const list = [...roster.values()].filter((p) => p.team === t).sort((a, b) => b.score - a.score);
-    const rows = list.map((p) => `<tr class="${p.id === myId ? 'me' : ''}"><td>${esc(p.name)}${p.bot ? '<span class="bot">BOT</span>' : ''}</td><td>${CLASSES[p.cls]?.icon || ''}</td><td>${p.kills}</td><td>${p.deaths}</td><td>${p.score}</td></tr>`).join('');
-    return `<div class="sbCol"><h3 class="c${t}">${TEAMS[t].name}</h3><table><tr><th>Soldado</th><th></th><th>B</th><th>M</th><th>Puntos</th></tr>${rows}</table></div>`;
+    const rows = list.map((p) => `<tr class="${p.id === myId ? 'me' : ''}"><td>${esc(p.name)}${p.bot ? '<span class="bot">BOT</span>' : ''}${p.squad ? `<span class="sq">${esc(SQUAD.names[p.squad - 1] || p.squad)}</span>` : ''}</td><td>${CLASSES[p.cls]?.icon || ''}</td><td>${p.kills}</td><td>${p.deaths}</td><td>${p.score}</td></tr>`).join('');
+    return `<div class="sbCol"><h3 class="${tc(t)}">${TEAMS[t].name}</h3><table><tr><th>Soldado</th><th></th><th>B</th><th>M</th><th>Puntos</th></tr>${rows}</table></div>`;
   });
-  const head = `<div class="x-sbhead" style="position:absolute;top:4px;left:0;right:0;text-align:center;font-size:11px;letter-spacing:.2em;color:var(--dim);text-transform:uppercase">${esc(info.mapName)} · ${esc(info.modeName)}</div>`;
+  const head = `<div class="x-sbhead">${esc(info.mapName)} · ${esc(info.modeName)}</div>`;
   el.innerHTML = head + cols.join('');
 }
 
@@ -550,7 +655,7 @@ export function refreshSquads(ctx) {
 export function openDeploy(ctx) {
   deployCtx = ctx;
   $('deploy').classList.remove('hidden');
-  $('dTeam').innerHTML = `· <span class="c${ctx.team}">${TEAMS[ctx.team].name}</span>`;
+  $('dTeam').innerHTML = `· <span class="ally">${TEAMS[ctx.team].name}</span>`;
   renderAccount();
   renderDeploy();
   refreshSquads(ctx);
@@ -576,7 +681,9 @@ function renderDeploy() {
     const d = document.createElement('button');
     d.type = 'button'; d.setAttribute('role','tab'); d.setAttribute('aria-selected', String(sel.cls === id));
     d.className = 'cTab' + (sel.cls === id ? ' sel' : '');
-    d.innerHTML = `<span class="ic">${c.icon}</span><div><div class="nm">${c.name}</div><div class="tm">${GADGETS[c.gadget].name}</div></div>`;
+    d.title = `${c.desc} · Equipo: ${GADGETS[c.gadget].name}`;
+    d.setAttribute('aria-label', `${c.name} · ${GADGETS[c.gadget].name}`);
+    d.innerHTML = `<span class="ic">${c.icon}</span><div><div class="nm">${id === 'recon' ? 'Recon.' : c.name}</div><div class="tm">${GADGETS[c.gadget].name}</div></div>`;
     d.onclick = () => { sel.cls = id; save(); renderDeploy(); };
     cl.appendChild(d);
   }
@@ -653,7 +760,15 @@ function renderSpawns() {
   if (!opts.find((o) => o.id === sel.sp && o.ok)) sel.sp = 'base';
   const selected = opts.find(o => o.id === sel.sp);
   $('dSpawnBtn').textContent = `Punto: ${selected?.name || 'Base'}`;
-  $('dBando').textContent = `${TEAMS[deployCtx.team].name} · ${deployCtx.tickets.join(' / ')} tickets`;
+  const my = deployCtx.team, tk = deployCtx.tickets || [0, 0];
+  const owned = info.hasFlags ? deployCtx.flags.filter((f) => f && f[0] === my).length : 0;
+  const bk = `${my}|${tk[0]}|${tk[1]}|${owned}|${info.ticketMax}`;
+  const bando = $('dBando');
+  if (bando.dataset.k !== bk) {
+    bando.dataset.k = bk;
+    bando.innerHTML = `<h4>BANDO</h4><div class="dBandoTop"><span class="dBandoName ally">${esc(TEAMS[my].name)}</span><span class="wp-tag">${info.hasFlags ? `Banderas ${owned}/${deployCtx.flagDefs.length}` : 'Bajas'}</span></div>`
+      + `<div class="dTickets"><div class="ally"><b>${tk[my]}</b><div class="bar"><i style="width:${Math.max(0, 100 * tk[my] / info.ticketMax)}%"></i></div></div><div class="lbl">TICKETS</div><div class="foe"><b>${tk[1 - my]}</b><div class="bar"><i style="width:${Math.max(0, 100 * tk[1 - my] / info.ticketMax)}%"></i></div></div></div>`;
+  }
   const box = $('spawnList');
   const signature = JSON.stringify(opts.map(({id,name,ok}) => [id,name,ok,id===sel.sp]));
   if (box.dataset.signature === signature) return;
@@ -666,7 +781,7 @@ function renderSpawns() {
 }
 function renderDeployMap() {
   if (!deployCtx || !staticMap) return;
-  if (!$('dMapLegend').childElementCount) $('dMapLegend').innerHTML='<span><i style="background:#6db3ff"></i>Aliado</span><span><i style="background:#61edbc"></i>Escuadrón</span><span><i style="background:#ff6969"></i>Rival</span>';
+  if (!$('dMapLegend').childElementCount) $('dMapLegend').innerHTML='<span><i style="background:#6db3ff"></i>Aliado</span><span><i style="background:#61edbc"></i>Escuadrón</span><span><i style="background:#ff6969"></i>Rival</span><span><i style="background:#e6edf5"></i>Neutral</span>';
   const c=$('deployMap'), g=c.getContext('2d'), size=c.width*deployZoom, center=c.width/2;
   g.drawImage(staticMap,center-size/2,center-size/2,size,size);
   g.fillStyle='rgba(7,17,30,.25)'; g.fillRect(0,0,c.width,c.height);
@@ -684,7 +799,7 @@ function renderDeployMap() {
     g.fillStyle=color;g.font='bold 14px monospace';g.textAlign='center';g.textBaseline='middle';g.fillText(label,px,py);
   }
   for (const a of deployCtx.allies) { const [x,y]=P(a.x,a.z);g.fillStyle=group?.m.includes(a.id)?'#61edbc':'#68bdff';g.fillRect(x-3,y-3,6,6); if(group?.m.includes(a.id)) mapTargets.push({x,y,id:`sq:${a.id}`}); }
-  if(info.hasFlags) deployCtx.flagDefs.forEach((f,i)=>{const owner=deployCtx.flags[i]?.[0];badge(f.x,f.z,f.id,owner===deployCtx.team?'#6db3ff':owner>=0?'#ff6969':'#e6edf5',f.id);});
+  if(info.hasFlags) deployCtx.flagDefs.forEach((f,i)=>{const owner=deployCtx.flags[i]?.[0];badge(f.x,f.z,f.id,owner<0?'#e6edf5':owner===deployCtx.team?'#6db3ff':'#ff6969',f.id);});
   deployCtx.bases.forEach((b,t)=>badge(b.x,b.z,t===deployCtx.team?'BQ':'EN',t===deployCtx.team?'#6db3ff':'#ff6969',t===deployCtx.team?'base':null));
   if(deployCtx.beacon) badge(deployCtx.beacon.x,deployCtx.beacon.z,'B','#79e7ff','beacon');
   for(const v of deployCtx.vehicles) if(v.team===deployCtx.team&&!v.destroyed) badge(v.x,v.z,'V','#a8d5ff',`v:${v.id}`);
@@ -707,14 +822,13 @@ function ensure(parentId, id, cls, css) {
 export function showRoundEnd({ won, teamName, mvp, secs, next, roster, myId }) {
   const re = $('roundEnd');
   $('reTitle').textContent = won ? 'VICTORIA' : 'DERROTA';
-  $('reTitle').style.color = won ? 'var(--acc)' : 'var(--ru)';
-  $('reTitle').style.textShadow = won ? '0 0 30px rgba(245,165,36,.5)' : '0 0 30px rgba(240,82,82,.45)';
+  $('reTitle').className = 'reTitle ' + (won ? 'win' : 'lose');
   $('reSub').textContent = `${teamName} gana la ronda · MVP: ${mvp} · Nueva ronda en ${secs} s`;
-  const nx = ensure('roundEnd', 'x-next', 'x-next', 'color:var(--acc);letter-spacing:.12em;font-size:14px;text-transform:uppercase');
+  const nx = ensure('roundEnd', 'x-next', 'x-next', '');
   nx.textContent = next ? `Siguiente: ${next.map} · ${next.mode}` : '';
   const res = $('x-result'); if (res) res.remove();
   const top = [...roster.values()].sort((a, b) => b.score - a.score).slice(0, 5);
-  $('reBoard').innerHTML = top.map((p, i) => `<div class="x-reRow${p.id === myId ? ' me' : ''}" style="display:flex;gap:12px;justify-content:space-between;min-width:260px;padding:2px 8px;${p.id === myId ? 'background:rgba(245,165,36,.15);border-radius:3px' : ''}"><span class="c${p.team}">${i + 1}. ${esc(p.name)}</span><span>${p.score} pts · ${p.kills}/${p.deaths}</span></div>`).join('');
+  $('reBoard').innerHTML = top.map((p, i) => `<div class="x-reRow${p.id === myId ? ' me' : ''}"><span class="${tc(p.team)}">${i + 1}. ${esc(p.name)}</span><span>${p.score} pts · ${p.kills}/${p.deaths}</span></div>`).join('');
   re.classList.remove('hidden');
   if (re.animate) re.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 });
   if (re.firstChild && re.firstChild.animate) $('reTitle').animate([{ transform: 'scale(1.5)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 450, easing: 'cubic-bezier(.2,.9,.3,1.2)' });

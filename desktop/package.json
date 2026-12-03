@@ -1,6 +1,6 @@
 {
   "name": "warpath-desktop",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Cliente de escritorio de WARPATH · Total Dominion",
   "main": "main.cjs",

@@ -18,8 +18,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg-sol
 #c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hidden { display: none !important; }
 :focus-visible { outline: 2px solid var(--acc-2); outline-offset: 2px; }
-.cut, .wp-cut { --wp-cut: 12px; }
-@property --none { syntax: "*"; inherits: false; }
 
 /* ---------------------------------------------------------------- botones y barras */
 button, .btnLink {
@@ -36,7 +34,7 @@ button.big { background: linear-gradient(180deg, var(--acc-2), var(--acc)); colo
 button.big:hover { background: linear-gradient(180deg, #a3d0ff, var(--acc-2)); color: var(--acc-ink); }
 button.big:disabled { background: #2a3442; color: #7c8a9c; }
 button.ghost { background: transparent; }
-button.sel, .setTab.sel { background: var(--acc); color: var(--acc-ink); border-color: var(--acc); }
+#setTabs button.sel { background: var(--acc); color: var(--acc-ink); border-color: var(--acc); }
 .bar { height: 6px; background: rgba(120, 170, 230, .16); overflow: hidden; }
 .bar > i { display: block; height: 100%; width: 100%; background: var(--txt); transition: width .15s; }
 .lblS { font-size: 10px; letter-spacing: .16em; color: var(--dim); font-weight: 700; text-transform: uppercase; }
@@ -154,9 +152,9 @@ button.sel, .setTab.sel { background: var(--acc); color: var(--acc-ink); border-
 .vp { position: absolute; bottom: calc(14px + var(--sab)); padding: 8px 12px; background: linear-gradient(180deg, rgba(7, 11, 17, .88), rgba(7, 11, 17, .6)); border: 1px solid var(--line-2); border-top: 2px solid var(--acc); }
 .vpRow { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-weight: 900; letter-spacing: .14em; font-size: 13px; text-transform: uppercase; }
 .vpRow.dim { margin-top: 3px; font-weight: 700; color: var(--dim); }
-#vehDmg { left: calc(var(--mm) + 34px + var(--sal)); width: 250px; }
+#vehDmg { left: calc(var(--mm) + 34px + var(--sal)); width: 260px; }
 #vehDmg .bar { height: 10px; margin: 5px 0 2px; }
-#vehSeat { font-size: 10px; letter-spacing: .08em; color: var(--dim); text-transform: none; }
+#vehSeat { white-space: nowrap; font-size: 10px; letter-spacing: .08em; color: var(--dim); text-transform: none; }
 #vehSpeed { position: absolute; bottom: calc(14px + var(--sab)); left: 50%; translate: -50% 0; text-align: center; padding: 4px 22px; background: rgba(7, 11, 17, .75); border: 1px solid var(--line-2); border-top: 2px solid var(--acc); display: flex; align-items: baseline; gap: 8px; }
 #vehSpeed b { font-size: 34px; font-weight: 900; font-variant-numeric: tabular-nums; min-width: 2.6ch; text-align: right; }
 #vehSpeed span { font-size: 11px; letter-spacing: .16em; color: var(--dim); font-weight: 700; }
@@ -262,9 +260,10 @@ body.touch .vpAmmo b { font-size: 18px; }
 #classList { flex: 1; display: flex; gap: 4px; justify-content: center; min-width: 0; }
 .cTab { flex: 1 1 0; max-width: 200px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 8px; cursor: pointer; background: rgba(47, 140, 255, .05); border: 1px solid var(--line); border-bottom: 3px solid transparent; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); transition: background .12s; }
 .cTab:hover { background: rgba(47, 140, 255, .16); }
-.cTab .ic { font-size: 16px; color: var(--acc-2); line-height: 1; }
-.cTab .nm { font-weight: 900; letter-spacing: .14em; font-size: 13px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.cTab .tm { font-size: 10px; letter-spacing: .16em; font-weight: 700; }
+.cTab .ic { font-size: 15px; flex: none; color: var(--acc-2); line-height: 1; }
+.cTab .nm { font-weight: 900; letter-spacing: .08em; font-size: 12px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cTab .tm { font-size: 10px; letter-spacing: .1em; font-weight: 700; color: var(--dim); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cTab.sel .tm { color: var(--acc-2); }
 .cTab.sel { background: linear-gradient(180deg, rgba(47, 140, 255, .32), rgba(47, 140, 255, .1)); border-bottom-color: var(--acc-2); }
 .dHeadBtns { display: flex; gap: 8px; align-items: center; flex: none; }
 .dMain { display: flex; gap: 14px; flex: 1; min-height: 0; }
@@ -297,7 +296,11 @@ body.touch .vpAmmo b { font-size: 18px; }
 .opt { display: flex; align-items: center; gap: 10px; padding: 8px 10px; min-height: 40px; background: rgba(47, 140, 255, .05); border: 1px solid var(--line); border-left: 3px solid transparent; cursor: pointer; transition: background .12s, border-color .12s; }
 .opt:hover { background: rgba(47, 140, 255, .16); border-color: var(--line-2); }
 .opt.sel { border-color: var(--acc); border-left-color: var(--acc-2); background: linear-gradient(90deg, rgba(47, 140, 255, .3), rgba(47, 140, 255, .08)); }
-.opt.dis { opacity: .42; pointer-events: none; }
+.opt.dis, .opt:disabled { opacity: .42; pointer-events: none; }
+button.opt, button.cTab { text-transform: none; letter-spacing: normal; font-weight: 400; text-align: left; justify-content: flex-start; clip-path: none; min-height: 0; color: var(--txt); }
+button.cTab { padding: 6px 4px; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); justify-content: center; text-align: center; flex-direction: row; gap: 8px; }
+button.cTab > div { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+button.opt .nm { font-weight: 700; }
 .opt .ic { font-size: 18px; width: 24px; text-align: center; color: var(--acc-2); }
 .opt .nm { font-weight: 700; font-size: 13px; }
 .opt .ty { font-size: 11px; color: var(--dim); }
@@ -325,7 +328,7 @@ body.touch .vpAmmo b { font-size: 18px; }
 #statBox { display: grid; grid-template-columns: 90px 1fr; gap: 5px 10px; font-size: 11px; color: var(--dim); align-items: center; padding: 6px 0; }
 #statBox .bar i { background: linear-gradient(90deg, var(--wp-blue-3), var(--acc-2)); }
 .attRow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.attRow .al { font-size: 11px; color: var(--dim); width: 64px; }
+.attRow .al { font-size: 11px; color: var(--dim); width: 100%; letter-spacing: .1em; text-transform: uppercase; margin-top: 4px; }
 .chip { padding: 6px 12px; min-height: 30px; display: inline-flex; align-items: center; font-size: 12px; border: 1px solid var(--line-2); cursor: pointer; background: rgba(47, 140, 255, .06); transition: background .12s, border-color .12s; }
 .chip:hover { background: rgba(47, 140, 255, .18); }
 .chip.sel { border-color: var(--acc); color: #fff; background: rgba(47, 140, 255, .34); font-weight: 800; }
@@ -408,14 +411,20 @@ body.touch .vpAmmo b { font-size: 18px; }
 @media (max-height: 520px), (max-width: 900px) {
   #deploy { padding: calc(6px + var(--sat)) calc(8px + var(--sar)) calc(6px + var(--sab)) calc(8px + var(--sal)); gap: 6px; }
   .dHead { gap: 8px; padding-bottom: 6px; }
-  .dTitle { font-size: 14px; }
+  .dTitle { font-size: 13px; letter-spacing: .1em; }
+  #deployInfo { display: none; }
   .dLogo { display: none; }
-  .cTab { padding: 3px 4px; } .cTab .tm { display: none; } .cTab .nm { font-size: 11px; letter-spacing: .06em; }
+  .dHeadBtns { gap: 4px; } .dHeadBtns button { padding: 4px 8px; min-height: 30px; font-size: 10px; }
+  #classList { gap: 2px; }
+  button.cTab { padding: 3px 2px; gap: 4px; } .cTab .tm { display: none; } .cTab .nm { font-size: 10px; letter-spacing: 0; text-overflow: clip; } .cTab .ic { font-size: 12px; }
   .dMain { gap: 8px; }
   #dSide { width: 220px; gap: 5px; }
   #dSide section { padding: 5px 7px; }
   #dKitSec, #dAccount { display: none; }
-  #spawnList { max-height: 90px; }
+  #spawnList { max-height: 120px; }
+  .dTickets b { font-size: 16px; } .dBandoName { font-size: 16px; }
+  .dFoot button { padding: 4px 8px; min-height: 32px; font-size: 10px; }
+  #dTimer { font-size: 10px; max-width: 70px; line-height: 1.1; }
   .opt { padding: 4px 8px; min-height: 30px; }
   .opt .ty { display: none; }
   button { min-height: 34px; padding: 6px 10px; font-size: 11px; }
