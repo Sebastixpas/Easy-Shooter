@@ -142,3 +142,79 @@ curl -s -X POST $BASE/api/logout -H "Authorization: Bearer $TOKEN"
 ## Tests
 
 `npm test` (usa `node --test`, DB `:memory:`; el aviso `ExperimentalWarning: SQLite` es normal en Node 22).
+
+## Escuadrones, maestría y tanque (mensajes WS y endpoints nuevos)
+
+Todo es autoritativo en el servidor: el cliente solo envía intención. Los mensajes con forma inválida se ignoran en silencio (o devuelven un `*_err`), los campos desconocidos se ignoran y las acciones tienen límite de frecuencia por jugador (en el servidor, no se puede evitar desde el cliente). Los mensajes de bots nunca cuentan.
+
+> Ojo: `p.sq` en `spawn`/`veh`/`exitv`/`corr`/`st` es el **número de secuencia de posición** (anti-latencia), no el escuadrón. El escuadrón va en campos nuevos (`squad`).
+
+### Cliente → servidor
+
+| Mensaje | Campos | Reglas |
+|---|---|---|
+| `squad_create` | — | Crea un escuadrón en tu equipo y te une como líder. Máx. 8 por equipo. Error si ya estás en uno. |
+| `squad_join` | `sq` (entero 1–8) | Te une al escuadrón `sq` **de tu equipo** (máx. 4 miembros). Si estabas en otro, lo abandonas. |
+| `squad_leave` | — | Sales. Si eras líder, el siguiente miembro pasa a serlo; sin miembros el escuadrón desaparece. |
+| `squad_mark` | `x`, `z` (números finitos dentro del mapa) o `clear:true` | Solo el líder. Un único marcador activo (el nuevo reemplaza al anterior), caduca a los 30 s. Se retransmite solo a su escuadrón. |
+| `deploy` con `sp:'squad'` (o `'sq:<idJugador>'`) | resto igual que `deploy` | Aparece junto a un compañero vivo del escuadrón, no en vehículo en movimiento (> 1,5 m/s) y sin enemigos vivos a < 25 m. Si no es posible: aparece en base y recibe `squad_err {r:'spawn_blocked'}`. |
+| `ammo` | `type`: `'he'` \| `'ap'` | Solo el conductor del tanque. Cambia de munición (bloquea el cañón 1,5 s). Rechazado si no quedan proyectiles de ese tipo (`tank_err {r:'no_rounds'}`). |
+| `aps` | `on` (bool, opcional; sin él alterna) | Activa/desactiva la protección activa. Cualquier ocupante del tanque. |
+| `smoke` | — | Lanza humo defensivo (cooldown 20 s, 3 cargas por vida del tanque). Cualquier ocupante. |
+
+Límites de frecuencia: `squad_*` 1 acción/0,5 s; `squad_mark` 1/s; `ammo`, `aps`, `smoke` 1/0,4 s. `proj {k:'shell'}` sigue igual (el servidor usa la munición activa del tanque, por defecto HE → un cliente antiguo funciona sin cambios).
+
+### Servidor → cliente
+
+| Mensaje | Campos |
+|---|---|
+| `squads` | `{team, l:[{n, name, leader, m:[idsJugador]}]}` — lista completa de escuadrones del equipo; se envía a todo el equipo en cada cambio y al unirse. El líder es `leader` (= `m[0]`). |
+| `squad_mark` | `{sq, x, z, by, ttl}` (marcador nuevo, `ttl` s restantes) o `{sq, clear:1}` (borrado/caducado). Solo a miembros del escuadrón. |
+| `squad_err` | `{r}`: `in_squad`, `no_free_squad`, `bad_squad`, `squad_full`, `not_leader`, `spawn_blocked`. |
+| `spawn` | igual que antes; si apareciste en un compañero añade `at:<idJugador>`. |
+| `roster` | cada fila añade un 9.º elemento: `squad` (0 = sin escuadrón). Antes: `[id,name,team,bot,kills,deaths,score,cls]`. |
+| `pts` | igual; si hubo bonificación de escuadrón añade `sb` (puntos extra ya incluidos en `n`). |
+| `tank` | `{id, ammo, rounds:{he,ap}, aps:{on,ready,charges}, smoke:{ready,charges}}` — estado del tanque para sus ocupantes (al cambiar de munición, disparar, APS o humo). |
+| `tank_err` | `{r:'no_rounds'\|'cooldown'\|'no_charges', what?, ammo?, ready?}` |
+| `s` (snapshot) | `you` mantiene sus 6 primeros elementos; **solo dentro de un tanque** añade `[6]=munición activa, [7]=[he,ap] proyectiles, [8]=cooldown APS (s), [9]=cargas APS (negativo si está apagado), [10]=cooldown humo (s), [11]=cargas humo`. |
+| `result` | añade `mastery:[{weaponId,name,from,to,unlocks:[{level,kind,id,name}]}]` (subidas de maestría de la partida) y `unlocked.mastery` ({arma: nivel}). |
+| `ev` `fire` | añade `a:'he'\|'ap'` si es un disparo de cañón. |
+| `ev` `ex` | añade `a:'ap'` en explosiones de sabot (sin área). |
+| `ev` `aps` | `{e:'aps', v:idVehículo, k:'rpg'\|'shell', p:[x,y,z]}` — un proyectil fue interceptado. |
+| `ev` `smk` | `{e:'smk', id, v:idVehículo, p:[x,y,z], r:radio, d:segundos}` — nube de humo. |
+
+### Reglas de tanque (`shared/weapons.js`: `TANK_AMMO`, `TANK_APS`, `TANK_SMOKE`)
+
+- **HE** (por defecto): 24 proyectiles, 300 de daño directo a vehículos, área de 5,5 m, recarga 3,6 s. El APS puede interceptarla.
+- **AP/sabot**: 10 proyectiles, 520 de daño directo a vehículos, **sin daño de área** (solo el objetivo impactado), más rápida, recarga 4,4 s. El APS no la intercepta.
+- Munición limitada por vida del tanque (se repone al reaparecer, 25 s tras destruirse). Si se agota el tipo activo se pasa al otro; sin munición, `tank_err`.
+- **APS**: intercepta un cohete (`rpg`) o proyectil HE enemigo que se acerca a < 16 m; cooldown 12 s, 4 cargas por vida; requiere tripulación y estar activado. No intercepta AP, granadas ni fuego de armas.
+- **Humo**: nube de 9 m durante 14 s; desde más de 35 m los disparos (`shot`) y los bots no pueden alcanzar lo que hay dentro.
+
+### Escuadrón: bonificación
+
++10 % de los puntos (→ XP) en cada acción puntuable (bajas, banderas, curas, destrucción de vehículos) si hay un compañero vivo a ≤ 35 m; tope de 500 puntos extra por partida.
+
+### Maestría (`shared/progression.js`)
+
+- Arma: nivel 1–10, puntos = bajas + bajas a la cabeza (`MASTERY_POINTS`: 0, 10, 25, 50, 90, 140, 210, 300, 420, 600). Sin pago: solo juego.
+- Accesorios por maestría **de esa arma** (además del nivel global): vertical 2, comp 3, holo 4, acog 6, suppressor 7, angled 8, heavy 9, laser 10 (si el arma admite el accesorio). `saveLoadout`, `PUT /api/loadouts/:classId` y `deploy` los validan (403 / sustitución) con `getUnlocked(...).mastery`.
+- Vehículo: XP por partida = 40·bajas + 2 por cada 30 s de uso real + 1 por cada 50 de daño (`vehicleXp`), niveles 1–10 (`VEHICLE_MASTERY_XP`). Tabla `vehicle_stats(account_id, vehicle_id, kills, seconds, damage, xp)` (migración 5). Se registra al terminar la partida o al salir; el tiempo solo cuenta si el vehículo se mueve o el ocupante dispara.
+- Las estadísticas por arma (`kills`, `headshots`, `shots`, `hits`, `seconds`) se guardan en `weapon_stats` al finalizar la partida.
+
+### `GET /api/mastery` (Bearer)
+
+```json
+{
+  "weapons": [{ "weaponId": "ar74", "name": "AR-74", "kills": 12, "headshots": 3, "shots": 100, "hits": 40, "seconds": 200,
+                "accuracy": 0.4, "points": 15, "level": 2, "maxLevel": 10, "nextAt": 25,
+                "unlocks": [{ "level": 2, "kind": "grip", "id": "vertical", "name": "Empuñadura vertical", "unlocked": true }] }],
+  "vehicles": [{ "vehicleId": "tank", "name": "Tanque", "kills": 3, "seconds": 120, "damage": 900, "xp": 236, "level": 1, "maxLevel": 10, "nextAt": 300 }]
+}
+```
+
+`nextAt` = puntos (armas) o XP (vehículos) totales para el siguiente nivel (`null` al máximo).
+
+### No implementado
+
+Helicópteros, aviones y barcos: no hay modelos ni física en el cliente.

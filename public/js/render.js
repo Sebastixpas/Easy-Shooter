@@ -6,7 +6,7 @@ import { isTouch } from './input.js';
 import { createPlacer, getProp, worldMaterial, worldAssetsLoaded, onWorldAssets } from './assets_world.js';
 
 export let renderer, scene, camera, vmScene, vmCamera;
-let sun, hemi, vmHemi, quality = 'med', curTheme = null;
+let sun, hemi, vmHemi, quality = 'med', curTheme = null, lastMap = null;
 const sunOff = new THREE.Vector3(80, 140, 50);
 let worldGroup = null;           // todo lo que construye buildWorld (se libera en destroyWorld)
 const own = [];                  // geometrías/materiales/texturas propios del mundo (no los cacheados de models.js)
@@ -14,9 +14,22 @@ const flagObjs = [];
 const tmpV = new THREE.Vector3();
 const track = (o) => { own.push(o); return o; };
 
-export function initRender(canvas, q) {
+// ------------------------------------------------------------------ opciones gráficas
+// Estado pedido por el usuario (null = "no elegido": se deriva de `quality` como antes de existir applyGraphics).
+const gfx = { shadows: null, renderScale: 1, drawDistance: null, brightness: 1, particles: null, aa: null };
+const SHADOW_LEVELS = { low: { size: 1024, half: 60 }, high: { size: 2048, half: 80 } };
+const DRAW_MUL = { near: 0.7, mid: 1, far: 1.25 };
+const PARTICLE_FRAC = { low: 0, med: 0.58, high: 1 };   // fracción de las partículas ambientales (nieve/polvo) visibles
+let appliedShadowSize = 0, appliedShadowHalf = 0, appliedPixelRatio = 0, skyK = 1, aaAtCreation = false;
+export let needsReload = false;  // true si 'aa' pedido difiere del contexto WebGL creado (el antialias solo se fija al crear el canvas)
+export const graphicsNeedsReload = () => needsReload;
+
+export function initRender(canvas, q, settings) {
   quality = q;
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: q === 'high', powerPreference: 'high-performance' });
+  // El antialias (MSAA) solo se puede elegir al crear el contexto WebGL. Si el llamador pasa los ajustes se respeta 'aa';
+  // si no, se mantiene el comportamiento histórico (solo en calidad alta).
+  aaAtCreation = settings && typeof settings.aa === 'boolean' ? settings.aa : q === 'high';
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: aaAtCreation, powerPreference: 'high-performance' });
   renderer.autoClear = false;
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xaec3d6);
@@ -33,7 +46,9 @@ export function initRender(canvas, q) {
   vmHemi = new THREE.HemisphereLight(0xdfeeff, 0x6a5a40, 1.6);
   vmScene.add(vmHemi);
   const vl = new THREE.DirectionalLight(0xfff0d8, 1.6); vl.position.set(1, 2, 1); vmScene.add(vl);
-  setQuality(q);
+  sun.shadow.bias = -0.0008;
+  if (settings && typeof settings === 'object') readGraphics(settings);
+  refreshGraphics();
   resize();
   window.addEventListener('resize', resize);
 }
@@ -49,33 +64,109 @@ export function applyTheme(t) {
   sunOff.set(t.sunPos[0], t.sunPos[1], t.sunPos[2]);
   applyFog();
 }
+// Niebla y plano lejano. Sin 'drawDistance' elegido se conserva el comportamiento histórico (calidad baja = 75 %).
 function applyFog() {
   if (!scene || !scene.fog) return;
   const t = curTheme;
-  scene.fog.near = t ? t.fogNear : 40;
-  scene.fog.far = t ? t.fogFar * (quality === 'low' ? 0.75 : 1) : (quality === 'low' ? 210 : 300);
+  const mul = gfx.drawDistance ? DRAW_MUL[gfx.drawDistance] : (quality === 'low' ? 0.75 : 1);
+  scene.fog.near = (t ? t.fogNear : 40) * (gfx.drawDistance === 'near' ? 0.8 : 1);
+  scene.fog.far = (t ? t.fogFar : 300) * mul;
+  // Más allá de la niebla todo es del color del horizonte: no se dibuja. El cielo (esfera de 520) se escala para caber.
+  const far = Math.min(700, Math.max(520, scene.fog.far + 90));
+  if (camera && camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
+  skyK = Math.min(1, (far - 30) / 520);
 }
 
-export function setQuality(q) {
-  quality = q;
-  const dpr = window.devicePixelRatio || 1;
-  renderer.setPixelRatio(q === 'low' ? Math.min(dpr, isTouch ? 1 : 0.85) : q === 'med' ? Math.min(dpr, 1.25) : Math.min(dpr, 2));
-  const shadows = q !== 'low';
-  renderer.shadowMap.enabled = shadows;
+const validEnum = (v, list) => list.includes(v);
+// Lee los campos válidos de `settings` (los inválidos o ausentes conservan el valor actual).
+function readGraphics(st) {
+  if (validEnum(st.shadows, ['off', 'low', 'high'])) gfx.shadows = st.shadows;
+  if (Number.isFinite(st.renderScale)) gfx.renderScale = Math.min(1.5, Math.max(0.5, st.renderScale));
+  if (validEnum(st.drawDistance, ['near', 'mid', 'far'])) gfx.drawDistance = st.drawDistance;
+  if (Number.isFinite(st.brightness)) gfx.brightness = Math.min(1.3, Math.max(0.7, st.brightness));
+  if (validEnum(st.particles, ['low', 'med', 'high'])) gfx.particles = st.particles;
+  if (typeof st.aa === 'boolean') gfx.aa = st.aa;
+}
+
+// Aplica los ajustes gráficos EN CALIENTE (sin recrear el renderer), salvo 'aa'.
+//  - shadows, renderScale, drawDistance, brightness, particles(ambiente): inmediato.
+//  - quality: si cambia, se reconstruye el mundo actual (densidad de hierba/ventanas/nubes/terreno/props GLB).
+//  - aa: el MSAA se fija al crear el contexto WebGL; aquí solo se compara y se actualiza `needsReload`
+//    (la UI debe avisar "se aplica al reiniciar"; initRender(canvas, q, settings) lo respeta en el siguiente arranque).
+// Campos ausentes/ inválidos se ignoran. Devuelve { needsReload }.
+export function applyGraphics(settings) {
+  if (!renderer || !settings || typeof settings !== 'object') return { needsReload };
+  readGraphics(settings);
+  if (validEnum(settings.quality, ['low', 'med', 'high']) && settings.quality !== quality) { setQuality(settings.quality); return { needsReload }; }
+  refreshGraphics();
+  return { needsReload };
+}
+
+// Estado efectivo (diagnóstico / pruebas). Asigna un objeto: no usar por fotograma.
+export function getGraphicsState() {
+  return {
+    quality, shadows: effectiveShadows(), renderScale: gfx.renderScale, pixelRatio: renderer ? renderer.getPixelRatio() : 0,
+    drawDistance: gfx.drawDistance, fogFar: scene ? scene.fog.far : 0, cameraFar: camera ? camera.far : 0, brightness: gfx.brightness,
+    aaRequested: gfx.aa, aaActive: aaAtCreation, needsReload,
+  };
+}
+
+// La elección explícita (settings.shadows) manda; sin ella se deriva de la calidad como siempre (low→off, med→low, high→high).
+function effectiveShadows() {
+  return gfx.shadows ?? (quality === 'low' ? 'off' : quality === 'high' ? 'high' : 'low');
+}
+function refreshGraphics() {
+  if (!renderer) return;
+  // sombras
+  const lvl = effectiveShadows(), on = lvl !== 'off';
+  renderer.shadowMap.enabled = on;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  sun.castShadow = shadows;
-  const size = q === 'high' ? 2048 : 1024;
-  sun.shadow.mapSize.set(size, size);
-  const c = sun.shadow.camera;
-  c.left = -60; c.right = 60; c.top = 60; c.bottom = -60; c.near = 10; c.far = 320;
-  sun.shadow.bias = -0.0008;
-  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  sun.castShadow = on;
+  if (on) {
+    const L = SHADOW_LEVELS[lvl];
+    if (L.size !== appliedShadowSize || L.half !== appliedShadowHalf) {
+      sun.shadow.mapSize.set(L.size, L.size);
+      const c = sun.shadow.camera;
+      c.left = -L.half; c.right = L.half; c.top = L.half; c.bottom = -L.half; c.near = 10; c.far = 320;
+      c.updateProjectionMatrix();
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }   // se recrea con el nuevo tamaño
+      appliedShadowSize = L.size; appliedShadowHalf = L.half;
+    }
+  } else if (sun.shadow.map) {   // libera la memoria del mapa de sombras mientras están apagadas
+    sun.shadow.map.dispose(); sun.shadow.map = null; appliedShadowSize = 0; appliedShadowHalf = 0;
+  }
+  // brillo: LinearToneMapping multiplica por la exposición; con 1.0 se desactiva (cero coste y mismo aspecto de siempre)
+  const b = Math.abs(gfx.brightness - 1) < 0.005 ? 1 : gfx.brightness;
+  const tm = b === 1 ? THREE.NoToneMapping : THREE.LinearToneMapping;
+  if (renderer.toneMapping !== tm) renderer.toneMapping = tm;   // cambia el programa de los materiales una vez (breve tirón)
+  renderer.toneMappingExposure = b;
+  // antialias
+  needsReload = gfx.aa !== null && gfx.aa !== aaAtCreation;
   applyFog();
   resize();
 }
 
+export function setQuality(q) {
+  const changed = q !== quality;
+  quality = q;
+  refreshGraphics();
+  // La densidad de hierba, ventanas, nubes, resolución del terreno y modelos GLB se decide al construir el mundo:
+  // reconstruirlo es la única forma honesta de aplicar el cambio en caliente.
+  if (changed && lastMap && worldGroup) buildWorld(lastMap);
+}
+
+// Resolución interna: min(dpr, tope por calidad) * renderScale, con presupuesto de píxeles en móvil.
+const DPR_CAP = { low: isTouch ? 1 : 0.85, med: 1.25, high: 2 };
+const TOUCH_MAX_PIXELS = 1.7e6;
 export function resize() {
+  if (!renderer) return;
   const w = window.innerWidth, h = window.innerHeight;
+  const dpr = window.devicePixelRatio || 1;
+  let ratio = Math.min(dpr, DPR_CAP[quality] ?? 1.25) * gfx.renderScale;
+  ratio = Math.min(ratio, isTouch ? 1.5 : 2.5);
+  if (isTouch) ratio = Math.min(ratio, Math.sqrt(TOUCH_MAX_PIXELS / Math.max(1, w * h)));
+  ratio = Math.max(0.35, ratio);
+  if (Math.abs(ratio - appliedPixelRatio) > 0.001) { appliedPixelRatio = ratio; renderer.setPixelRatio(ratio); }
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
   vmCamera.aspect = w / h; vmCamera.updateProjectionMatrix();
@@ -142,6 +233,7 @@ const shade = (hex, m) => new THREE.Color(hex).multiplyScalar(m);
 
 export function buildWorld(map) {
   if (worldGroup) destroyWorld();
+  lastMap = map;
   worldGroup = new THREE.Group();
   scene.add(worldGroup);
   const theme = map.theme;
@@ -185,10 +277,10 @@ function buildSky(theme) {
     const sp = new THREE.Sprite(cMat);
     const w = 90 + hash2(i, 3) * 90;
     sp.scale.set(w, w * 0.36, 1);
-    sp.position.set((hash2(i, 7) - 0.5) * 900, 85 + hash2(i, 11) * 70, (hash2(i, 13) - 0.5) * 900);
     sp.renderOrder = -80; sp.frustumCulled = false;
     worldGroup.add(sp);
-    clouds.push({ sp, v: 1.2 + hash2(i, 17) * 2.2 });
+    // desplazamiento respecto a la cámara (así el plano lejano reducido por 'drawDistance' no los recorta)
+    clouds.push({ sp, ox: (hash2(i, 7) - 0.5) * 900, oy: 85 + hash2(i, 11) * 70, oz: (hash2(i, 13) - 0.5) * 900, w, v: 1.2 + hash2(i, 17) * 2.2 });
   }
   ambient = { sky, sun, clouds, parts: null };
 }
@@ -196,8 +288,8 @@ function buildSky(theme) {
 // ---- partículas ambientales (solo calidad media/alta)
 function buildAmbient(theme, map) {
   const kind = map.mapId === 'nieve' ? 'snow' : map.mapId === 'dunas' ? 'dust' : null;
-  if (!kind || quality === 'low') return;
-  const n = quality === 'high' ? 650 : 380;
+  if (!kind) return;
+  const n = 650;   // máximo; cuántas se dibujan lo decide 'particles' / calidad (drawRange) sin reconstruir
   const W = 38, below = kind === 'snow' ? 2 : 1.8, above = kind === 'snow' ? 16 : 7;
   const pos = new Float32Array(n * 3), vel = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
@@ -214,25 +306,36 @@ function buildAmbient(theme, map) {
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false; pts.renderOrder = 5;
   worldGroup.add(pts);
-  ambient.parts = { points: pts, pos, vel, n, W, below, above, kind, init: false };
+  ambient.parts = { points: pts, pos, vel, n, W, below, above, kind, init: false, simN: 0 };
+  geo.setDrawRange(0, 0);
 }
 
 export function updateAmbient(dt, t) {
   if (!ambient) return;
   const cam = camera.position;
   ambient.sky.position.copy(cam);
-  _p.copy(sunOff).normalize().multiplyScalar(470).add(cam);
+  ambient.sky.scale.setScalar(skyK);
+  _p.copy(sunOff).normalize().multiplyScalar(470 * skyK).add(cam);
   ambient.sun.position.copy(_p);
+  ambient.sun.scale.set(130 * skyK, 130 * skyK, 1);
   for (const c of ambient.clouds) {
-    c.sp.position.x += c.v * dt;
-    if (c.sp.position.x > 450) c.sp.position.x = -450;
+    c.ox += c.v * dt;
+    if (c.ox > 450) c.ox = -450;
+    c.sp.position.set(cam.x + c.ox * skyK * 0.7, c.oy * skyK + cam.y * (1 - skyK), cam.z + c.oz * skyK * 0.7);
+    c.sp.scale.set(c.w * skyK, c.w * 0.36 * skyK, 1);
   }
   const a = ambient.parts;
   if (!a) return;
-  a.points.visible = quality !== 'low';
+  const frac = PARTICLE_FRAC[gfx.particles ?? (quality === 'low' ? 'low' : quality === 'high' ? 'high' : 'med')];
+  const n = Math.round(a.n * frac);
+  a.points.visible = n > 0;
   if (!a.points.visible) return;
-  const { pos, vel, n, W } = a;
-  if (!a.init) { a.init = true; for (let i = 0; i < n; i++) { pos[i * 3] += cam.x; pos[i * 3 + 1] += cam.y; pos[i * 3 + 2] += cam.z; } }
+  a.points.geometry.setDrawRange(0, n);
+  const { pos, vel, W } = a;
+  if (n > a.simN) {   // partículas que no se simulaban: se reparten alrededor de la cámara al activarse
+    for (let i = a.simN; i < n; i++) { const k = i * 3; pos[k] = cam.x + (Math.random() * 2 - 1) * W; pos[k + 1] = cam.y - a.below + Math.random() * (a.below + a.above); pos[k + 2] = cam.z + (Math.random() * 2 - 1) * W; }
+    a.simN = n;
+  } else if (n < a.simN) a.simN = n;
   const lo = cam.y - a.below, span = a.below + a.above;
   const snow = a.kind === 'snow';
   for (let i = 0; i < n; i++) {
@@ -349,6 +452,8 @@ function rebuildProps(map, wg) {
   if (worldGroup !== wg || !propsGroup) return;
   worldGroup.remove(propsGroup);
   for (const o of propsOwn) { try { o.dispose(); } catch { /* ya liberado */ } }
+  const dead = new Set(propsOwn);   // evita que `own` acumule referencias a objetos ya liberados
+  for (let i = own.length - 1; i >= 0; i--) if (dead.has(own[i])) own.splice(i, 1);
   propsGroup = null; propsOwn = null;
   buildProps(map);
 }
@@ -578,7 +683,8 @@ function buildStreets(map, deco, placer) {
 function buildTufts(map, group, tk) {
   if (quality === 'low' || map.style === 'urban' || map.style === 'port') return;
   const mapId = map.mapId, theme = map.theme;
-  const count = Math.round((quality === 'high' ? 2600 : 1400) * Math.min(2, (map.limit / 188) * (map.limit / 188)));
+  // la densidad sigue a la calidad y a la distancia de dibujado (cerca = menos matas; solo se nota al reconstruir el mundo)
+  const count = Math.round((quality === 'high' ? 2600 : 1400) * (gfx.drawDistance === 'near' ? 0.6 : 1) * Math.min(2, (map.limit / 188) * (map.limit / 188)));
   // mata = 5 briznas (triángulos finos) abiertas en abanico
   const verts = [];
   for (let i = 0; i < 5; i++) {
@@ -723,7 +829,7 @@ export function destroyWorld() {
   for (const o of own) { try { o.dispose(); } catch { /* ya liberado */ } }
   own.length = 0;
   flagObjs.length = 0; baseFlags.length = 0;
-  ambient = null; softTex = null; propsGroup = null; propsOwn = null;
+  ambient = null; softTex = null; propsGroup = null; propsOwn = null; lastMap = null;
 }
 
 const FLAG_COL = [new THREE.Color(0x3b82f6), new THREE.Color(0xef4444), new THREE.Color(0xdddddd)];
@@ -762,10 +868,16 @@ export function setViewWeapon(wid, sight, barrel, grip) {
   const key = [wid, sight, barrel, grip].join('|');
   if (key === vmKey) return;
   vmKey = key;
-  if (vm) vmScene.remove(vm);
+  if (vm) { vmScene.remove(vm); disposeViewmodel(vm); }
   vm = wid ? makeGun(wid, sight, barrel, grip) : null;
   if (vm) { vm.scale.setScalar(VM_SCALE); vmScene.add(vm); }
   if (!vmLight) { vmLight = new THREE.PointLight(0xffb060, 0, 3, 2); vmScene.add(vmLight); }
+}
+// Solo el fogonazo es propio de cada arma (geometría/material nuevos en makeGun); el resto se comparte/cachea en models.js.
+function disposeViewmodel(g) {
+  const f = g.userData && g.userData.flash;
+  if (!f) return;
+  f.geometry.dispose(); f.material.dispose();
 }
 export function viewmodelVisible(v) { if (vm) vm.visible = v; }
 export function vmFlash() {

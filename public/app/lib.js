@@ -1,9 +1,9 @@
-// EASY-SHOOTER · app — utilidades compartidas (almacenamiento, API, sesión, UI)
+// WARPATH · app — utilidades compartidas (almacenamiento, API, sesión, UI)
 export const TOKEN_KEY = 'es_token';
 export const NAME_KEY = 'es_name';
 export const GUEST_KEY = 'es_app_guest';       // '1' = modo invitado en la app
 export const APP_SETTINGS_KEY = 'es_app_settings';
-export const GITHUB_URL = 'https://github.com/Sebastixpas/Easy-Shooter';
+export const GITHUB_URL = 'https://github.com/Sebastixpas/WARPATH';
 
 // ------------------------------------------------------------ almacenamiento
 export const store = {

@@ -121,7 +121,7 @@ function think(g, p, t) {
     for (const v of g.vehicles) {
       if (v.destroyed || v.team === p.team || !v.seats.some((s) => s !== null)) continue;
       const d = Math.hypot(v.x - p.x, v.z - p.z);
-      if (d > 75) continue;
+      if (d > 75 || g.smokeHides(p.x, p.z, v.x, v.z)) continue;
       const vy = v.y + 1.2;
       const dx = v.x - ex, dy = vy - ey, dz = v.z - ez, dl = Math.hypot(dx, dy, dz);
       if (raycast(ex, ey, ez, dx / dl, dy / dl, dz / dl, dl, 2) < dl - 3) continue;

@@ -1,9 +1,9 @@
-// EASY-SHOOTER · app (PWA) — arranque, router por hash, chrome de navegación y service worker
+// WARPATH · app (PWA) — arranque, router por hash, chrome de navegación y service worker
 import { session, store, sstore, on, emit, avatar, esc, $, $$, toast, pwa, appSettings, sfx, stateBlock, retryBtn } from './lib.js';
 
 const INTRO_KEY = 'es_app_intro';
 const MODULES = {
-  intro:    { file: './intro.js',    chrome: false, auth: false, title: 'EASY-SHOOTER' },
+  intro:    { file: './intro.js',    chrome: false, auth: false, title: 'WARPATH' },
   login:    { file: './auth.js',     chrome: false, auth: false, title: 'Acceder' },
   home:     { file: './home.js',     chrome: true,  auth: true,  title: 'Inicio', nav: 'home' },
   servers:  { file: './servers.js',  chrome: true,  auth: true,  title: 'Servidores', nav: 'servers' },
@@ -64,7 +64,7 @@ async function render() {
 
   document.body.dataset.route = route;
   document.body.dataset.chrome = def.chrome ? 'on' : 'off';
-  document.title = route === 'intro' ? 'EASY-SHOOTER' : `${def.title} · EASY-SHOOTER`;
+  document.title = route === 'intro' ? 'WARPATH · Total Dominion' : `${def.title} · WARPATH`;
   markNav(def.nav);
   view.innerHTML = stateBlock({ kind: 'loading', title: 'Cargando…' });
 
@@ -103,7 +103,7 @@ function renderUserChips() {
   const html = name
     ? `${avatar(name)}<span class="uc-t"><span class="uc-n">${esc(name)}</span><span class="uc-l">${session.me ? `Nivel ${session.me.level} · ${esc(session.me.rank)}` : session.guest ? 'Invitado' : ' '}</span></span>`
     : `<span class="uc-n">Acceder</span>`;
-  for (const id of ['sideUser', 'topUser']) {
+  for (const id of ['topUser']) {
     const el = document.getElementById(id);
     if (!el) continue;
     el.innerHTML = html;

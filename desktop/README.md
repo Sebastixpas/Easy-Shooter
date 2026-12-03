@@ -1,6 +1,6 @@
-# Easy-Shooter para Windows y Linux
+# WARPATH para Windows y Linux
 
-Cliente Electron instalable, independiente de la PWA: abre `https://sebastixpasdev.prod.page/app/` en su propia ventana. La aplicación remota gestiona registro, inicio de sesión, salas y juego; `/play.html` permanece en la ventana y utiliza HTTPS/WSS del mismo servidor. Necesita conexión, servidor operativo y soporte gráfico de Windows. No contiene copia local del juego ni funciona sin conexión. Las actualizaciones de la web llegan desde el servidor; las de Electron requieren distribuir otro instalador.
+Cliente Electron instalable. Empaqueta el lanzador, el menú, el juego Three.js y sus recursos en el protocolo local `warpath://client`. Se conecta a `https://sebastixpasdev.prod.page` para verificar la versión, gestionar cuentas, consultar salas y jugar por WebSocket. Cambios al cliente requieren distribuir una nueva compilación. No hay juego sin conexión.
 
 ## Desarrollo y distribución
 
@@ -14,7 +14,7 @@ npm run dist:win     # instalador Windows x64
 npm run dist:linux   # AppImage Linux x64
 ```
 
-En Linux, concede permiso de ejecución al AppImage (`chmod +x Easy-Shooter-*.AppImage`) y ábrelo. Necesita acceso a Internet; si falta FUSE, prueba `./Easy-Shooter-*.AppImage --appimage-extract-and-run`.
+En Linux, concede permiso de ejecución al AppImage (`chmod +x WARPATH-*.AppImage`) y ábrelo. Necesita acceso a Internet; si falta FUSE, prueba `./WARPATH-*.AppImage --appimage-extract-and-run`.
 
 El último comando intenta generar un instalador NSIS x64 en `dist/`. En Windows es el entorno recomendado; para compilar desde Linux electron-builder puede necesitar Wine y acceso a sus binarios descargables. El artefacto no está firmado digitalmente ni incluye actualización automática: Windows SmartScreen puede advertir al ejecutarlo. Para distribuirlo de forma confiable se requiere firma de código de Windows y un proceso de publicación propio. No publiques este cliente sin validar instalador, inicio de sesión, controles de ratón, pantalla completa y partida real en Windows.
 

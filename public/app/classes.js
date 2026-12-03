@@ -24,7 +24,7 @@ const SHAPES = {
 function weaponArt(model, wood) {
   const s = SHAPES[model] || SHAPES.ar;
   const r = (a, rx = 3, fill) => a ? `<rect x="${a[0]}" y="${a[1]}" width="${a[2]}" height="${a[3]}" rx="${a[4] ?? rx}" ${fill ? `fill="${fill}"` : ''}/>` : '';
-  const woodC = wood ? '#a4703c' : null;
+  const woodC = wood ? '#5f84b0' : null;
   return `<svg viewBox="0 0 220 90" role="img" aria-hidden="true" focusable="false">
     ${r(s.stock, 4, woodC)}${r(s.mag, 3, '#cfd6dc')}${r(s.grip, 3, woodC)}${r(s.body, 3)}${r(s.barrel, 2)}${r(s.top, 2, '#aeb9c2')}
   </svg>`;

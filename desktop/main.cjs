@@ -50,7 +50,7 @@ function createWindow(clientSession) {
   manifest = undefined;
   mainWindow = new BrowserWindow({
     width: 1280, height: 800, minWidth: 800, minHeight: 600,
-    title: 'Easy-Shooter', icon: path.join(__dirname, 'icon.png'), backgroundColor: '#10151b',
+    title: 'WARPATH', icon: path.join(__dirname, 'icon.png'), backgroundColor: '#10151b',
     autoHideMenuBar: true,
     webPreferences: {
       session: clientSession,
@@ -78,7 +78,7 @@ function createWindow(clientSession) {
   contents.on('did-fail-load', async (_event, errorCode, _description, _url, isMainFrame) => {
     if (!isMainFrame || errorCode === -3 || window.isDestroyed()) return;
     const { response } = await dialog.showMessageBox(window, {
-      type: 'warning', title: 'Error al abrir Easy-Shooter', message: 'No se pudo abrir un recurso local del juego.',
+      type: 'warning', title: 'Error al abrir WARPATH', message: 'No se pudo abrir un recurso local del juego.',
       detail: 'Vuelve a intentarlo. Si el error persiste, descarga de nuevo la aplicación desde su fuente oficial.',
       buttons: ['Reintentar', 'Cerrar'], defaultId: 0, cancelId: 1, noLink: true
     });
@@ -91,7 +91,7 @@ function createWindow(clientSession) {
 }
 
 function createSession() {
-  const clientSession = session.fromPartition('persist:easy-shooter-client');
+  const clientSession = session.fromPartition('persist:warpath-client');
   clientSession.protocol.handle(SCHEME, makeProtocolHandler({
     root: path.join(__dirname, 'bundle'), isUnlocked: () => unlocked
   }));

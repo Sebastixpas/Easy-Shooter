@@ -64,8 +64,23 @@ export const PROJ = {
 
 export const VEHICLES = {
   jeep: { name: 'Jeep', hp: 450, maxSpeed: 22, reverse: 8, accel: 11, turn: 1.7, radius: 2.3, hx: 1.05, hy: 0.85, hz: 2.2, camDist: 7.5, camH: 2.6, seats: ['Conductor', 'Ametrallador'], bulletMult: 0.25 },
-  tank: { name: 'Tanque', hp: 1300, maxSpeed: 10.5, reverse: 5, accel: 5, turn: 0.75, radius: 3.4, hx: 1.8, hy: 1.2, hz: 3.3, camDist: 11, camH: 3.6, seats: ['Conductor (cañón)', 'Ametrallador'], cannonReload: 3.6, bulletMult: 0 },
+  tank: { name: 'Tanque', hp: 1300, maxSpeed: 10.5, reverse: 5, accel: 5, turn: 0.75, radius: 3.4, hx: 1.8, hy: 1.2, hz: 3.3, camDist: 11, camH: 3.6, seats: ['Conductor (cañón)', 'Ametrallador'], cannonReload: 3.6, bulletMult: 0, ammoTypes: ['he', 'ap'], aps: true, smoke: true },
 };
+
+// Munición del cañón del tanque (el servidor decide efectos). 'he' = comportamiento clásico del proyectil 'shell'
+// (es la munición por defecto: un cliente antiguo que no conoce los tipos sigue funcionando con ella).
+//  he: daño de área, vulnerable al APS.  ap (sabot/APFSDS): más daño directo a vehículos, SIN área, el APS no la intercepta.
+export const TANK_AMMO = {
+  he: { name: 'HE (explosiva)', vdmg: 300, dmg: 160, radius: 5.5, speed: 170, gravity: 7, life: 3, reload: 3.6, rounds: 24 },
+  ap: { name: 'Sabot / AP', vdmg: 520, dmg: 110, radius: 0, noArea: true, speed: 230, gravity: 3.5, life: 3, reload: 4.4, rounds: 10 },
+};
+export const TANK_DEFAULT_AMMO = 'he';
+export const TANK_SWITCH_TIME = 1.5;   // s para cambiar de tipo de munición (bloquea el cañón)
+// Protección activa: intercepta cohetes y proyectiles HE enemigos que se acercan (no AP ni granadas)
+export const TANK_APS = { range: 16, cooldown: 12, charges: 4, intercepts: ['rpg', 'shell'] };
+// Humo defensivo: nube que impide apuntar al tanque desde lejos (disparos y bots)
+export const TANK_SMOKE = { cooldown: 20, charges: 3, radius: 9, duration: 14, blockRange: 35 };
+
 
 export const WEAPON_LABEL = {
   roadkill: 'Atropello', gren: 'Granada', rpg: 'RL-7', shell: 'Cañón de tanque',

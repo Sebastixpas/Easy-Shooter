@@ -97,7 +97,7 @@ wss.on('connection', (ws, req) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`\n  EASY-SHOOTER — servidor listo`);
+  console.log(`\n  WARPATH — servidor listo`);
   console.log(`  Abre http://localhost:${PORT} (o la IP de este equipo en tu red)`);
   console.log(`  Salas: ${rooms.list().map((r) => r.id).join(', ')}`);
   console.log(`  Base de datos: ${process.env.DB_PATH || 'data/easy-shooter.db'}\n`);

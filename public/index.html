@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#10171c">
+<meta name="theme-color" content="#070b11">
 <meta name="color-scheme" content="dark">
-<title>EASY-SHOOTER · Comunidad y servidores</title>
-<meta name="description" content="Explora la comunidad EASY-SHOOTER, consulta servidores y perfiles, y administra tu cuenta.">
+<title>WARPATH · Total Dominion</title>
+<meta name="description" content="WARPATH · Total Dominion: shooter multijugador por equipos. Consulta servidores en vivo, perfiles de la comunidad y descargas.">
+<link rel="stylesheet" href="/warpath.css">
 <link rel="stylesheet" href="/site.css">
-<link rel="icon" type="image/webp" href="/assets/es-icon.webp">
+<link rel="icon" type="image/webp" href="/assets/warpath-icon.webp">
 <script type="module" src="/site.js"></script>
 </head>
 <body>
@@ -16,9 +17,9 @@
 
 <header class="site-header" id="top">
   <div class="wrap bar">
-    <a class="brand" href="/" aria-label="EASY-SHOOTER, inicio">
-      <img class="brand-mark" src="/assets/es-icon.webp" width="40" height="40" alt="">
-      <span class="brand-text">EASY<b>-</b>SHOOTER</span>
+    <a class="brand" href="/" aria-label="WARPATH, inicio">
+      <img class="brand-mark" src="/assets/warpath-icon.webp" width="40" height="40" alt="">
+      <span class="brand-text"><b>WARPATH</b><small>TOTAL DOMINION</small></span>
     </a>
     <nav class="nav" aria-label="Principal">
       <a href="#como-se-juega">Cómo se juega</a>
@@ -38,13 +39,17 @@
   <section class="hero" aria-labelledby="hero-title">
     <div class="hero-art" aria-hidden="true"></div>
     <div class="wrap ops-hero">
-      <div class="ops-heading"><p class="eyebrow"><span class="signal" aria-hidden="true"></span> Shooter multijugador · Código abierto</p><h1 id="hero-title">EASY<span>-</span><wbr>SHOOTER</h1><p class="tagline">Elige la sala. Reúne a tu escuadrón. Entra en partida.</p><div class="hero-cta"><a class="btn btn-primary btn-lg" href="#descargas">Descargar el juego <span aria-hidden="true">↓</span></a><a class="btn btn-outline btn-lg" href="#servidores">Ver servidores</a></div></div>
-      <div class="brand-stamp" aria-hidden="true"><img src="/assets/es-icon.webp" width="440" height="440" alt="" fetchpriority="high"></div>
+      <div class="ops-heading">
+        <p class="eyebrow">Shooter multijugador · Código abierto</p>
+        <h1 id="hero-title" class="hero-logo"><img src="/assets/warpath-logo.webp" width="1200" height="788" alt="WARPATH · Total Dominion" fetchpriority="high"></h1>
+        <p class="tagline">Elige la sala. Reúne a tu escuadrón. Domina el campo de batalla.</p>
+        <div class="hero-cta"><a class="btn btn-primary btn-lg" href="#descargas">Descargar el juego <span aria-hidden="true">↓</span></a><a class="btn btn-outline btn-lg" href="#servidores">Ver servidores</a></div>
+      </div>
       <nav class="ops-tiles" aria-label="Accesos principales">
-        <a class="ops-tile ops-tile-feature" href="#descargas"><span class="ops-index" aria-hidden="true">01 //</span><svg class="ops-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><strong>Descargas</strong><small>Clientes de Windows y Android.</small><span class="ops-arrow" aria-hidden="true">↗</span></a>
-        <a class="ops-tile" href="#servidores"><span class="ops-index" aria-hidden="true">02 //</span><svg class="ops-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v6H4zM4 14h16v6H4zM7 7h.01M7 17h.01M11 7h6M11 17h6"/></svg><strong>Servidores</strong><small>Salas, mapas y jugadores en directo.</small><span class="ops-arrow" aria-hidden="true">↗</span></a>
-        <a class="ops-tile" href="#jugadores"><span class="ops-index" aria-hidden="true">03 //</span><svg class="ops-symbol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M2 20c0-4 3-7 7-7s7 3 7 7M17 5a3 3 0 0 1 0 6m1 3c2.5 1 4 3 4 6"/></svg><strong>Comunidad</strong><small>Perfiles, niveles y estadísticas.</small><span class="ops-arrow" aria-hidden="true">↗</span></a>
-        <a class="ops-tile" href="#como-se-juega"><span class="ops-index" aria-hidden="true">04 //</span><svg class="ops-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8m4 0h4M4 17h4m4 0h8"/><circle cx="14" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><strong>Cómo se juega</strong><small>Modos, mapas, clases y controles.</small><span class="ops-arrow" aria-hidden="true">↗</span></a>
+        <a class="ops-tile ops-tile-feature" href="#descargas"><span class="ops-index" aria-hidden="true">01 //</span><svg class="ops-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><strong>Descargas</strong><small>Windows, Android y Linux.</small><span class="ops-stat" id="tileDl">Aún no publicado</span></a>
+        <a class="ops-tile" href="#servidores"><span class="ops-index" aria-hidden="true">02 //</span><svg class="ops-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v6H4zM4 14h16v6H4zM7 7h.01M7 17h.01M11 7h6M11 17h6"/></svg><strong>Servidores</strong><small>Salas, mapas y jugadores en directo.</small><span class="ops-stat"><b id="tileOnline">–</b> en línea</span></a>
+        <a class="ops-tile" href="#jugadores"><span class="ops-index" aria-hidden="true">03 //</span><svg class="ops-symbol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M2 20c0-4 3-7 7-7s7 3 7 7M17 5a3 3 0 0 1 0 6m1 3c2.5 1 4 3 4 6"/></svg><strong>Comunidad</strong><small>Perfiles, niveles y estadísticas.</small><span class="ops-stat"><b id="tileAccounts">–</b> cuentas</span></a>
+        <a class="ops-tile" href="#como-se-juega"><span class="ops-index" aria-hidden="true">04 //</span><svg class="ops-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8m4 0h4M4 17h4m4 0h8"/><circle cx="14" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><strong>Cómo se juega</strong><small>Modos, mapas, clases y controles.</small><span class="ops-stat"><b>4</b> modos · <b>5</b> mapas</span></a>
       </nav>
     </div>
   </section>
@@ -147,8 +152,12 @@
   </section>
 
   <section class="section section-alt" id="descargas" aria-labelledby="h-download">
-    <div class="wrap"><header class="section-head"><p class="eyebrow">Clientes descargables</p><h2 id="h-download">PREPÁRATE PARA DESPLEGAR</h2><p class="lead">Elige tu plataforma. Las aplicaciones se conectan a este servidor y utilizan tu misma cuenta.</p></header>
-      <div class="download-grid"><article class="card download-card"><span class="download-icon" aria-hidden="true">▤</span><h3>LINUX</h3><p>AppImage x86-64 con menú y juego incluidos. Comprueba la versión al iniciar.</p><span class="download-unavailable">AppImage aún no publicada</span></article><article class="card download-card"><span class="download-icon" aria-hidden="true">▦</span><h3>WINDOWS</h3><p>Cliente de escritorio para PC.</p><span class="download-unavailable">Instalador aún no publicado</span></article><article class="card download-card"><span class="download-icon" aria-hidden="true">▯</span><h3>ANDROID</h3><p>Cliente para celular y controles táctiles.</p><span class="download-unavailable">APK aún no publicado</span></article></div>
+    <div class="wrap"><header class="section-head"><p class="eyebrow">Clientes descargables</p><h2 id="h-download">Prepárate para desplegar</h2><p class="lead">Elige tu plataforma. Los clientes se conectan a este servidor y usan tu misma cuenta. El estado de cada descarga es el real: no publicamos enlaces que todavía no existen.</p></header>
+      <div class="download-grid">
+        <article class="card download-card" id="dlWindows"><span class="download-icon" aria-hidden="true">▦</span><h3>Windows</h3><p>Cliente de escritorio para PC.</p><span class="download-unavailable" data-dl-status>Instalador aún no publicado</span></article>
+        <article class="card download-card" id="dlAndroid"><span class="download-icon" aria-hidden="true">▯</span><h3>Android</h3><p>Cliente para móvil con controles táctiles.</p><span class="download-unavailable" data-dl-status>APK aún no publicado</span></article>
+        <article class="card download-card" id="dlLinux"><span class="download-icon" aria-hidden="true">▤</span><h3>Linux · AppImage</h3><p>AppImage x86-64 con menú y juego incluidos. Comprueba la versión al iniciar.</p><span class="download-unavailable" data-dl-status>AppImage aún no publicada</span></article>
+      </div>
     </div>
   </section>
 
@@ -168,15 +177,15 @@
 <footer class="site-footer">
   <div class="wrap foot">
     <div>
-      <div class="brand brand-foot"><span class="brand-text">EASY<b>-</b>SHOOTER</span></div>
-      <p class="muted small">Línea de Fuego · Shooter multijugador de código abierto.</p>
+      <div class="brand brand-foot"><span class="brand-text"><b>WARPATH</b><small>TOTAL DOMINION</small></span></div>
+      <p class="muted small">Shooter multijugador de código abierto.</p>
     </div>
     <nav aria-label="Pie de página" class="foot-nav">
       <a href="#como-se-juega">Cómo se juega</a>
       <a href="#servidores">Servidores</a>
       <a href="#jugadores">Jugadores</a>
       <a href="#descargas">Descargar aplicaciones</a>
-      <a href="https://github.com/Sebastixpas/Easy-Shooter" target="_blank" rel="noopener noreferrer">GitHub<span class="sr"> (se abre en una pestaña nueva)</span></a>
+      <a href="https://github.com/Sebastixpas/WARPATH" target="_blank" rel="noopener noreferrer">GitHub<span class="sr"> (se abre en una pestaña nueva)</span></a>
     </nav>
   </div>
 </footer>

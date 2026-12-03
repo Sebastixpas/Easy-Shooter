@@ -31,3 +31,16 @@ export const TICKETS = 300;
 export const RESPAWN_TIME = 6;
 export const SPAWN_PROTECT = 2.5;
 export const ROUND_END_TIME = 15;
+
+// Escuadrones (autoritativo en el servidor)
+export const SQUAD = {
+  maxMembers: 4,
+  maxPerTeam: 8,
+  names: ['Alfa', 'Bravo', 'Charlie', 'Delta', 'Eco', 'Foxtrot', 'Golf', 'Hotel'],
+  markTtl: 30,            // s que dura el marcador del líder
+  spawnEnemyRadius: 25,   // m: sin enemigos alrededor del compañero para aparecer en él
+  spawnMovingSpeed: 1.5,  // m/s: un vehículo más rápido que esto cuenta como "en movimiento"
+  bonusRadius: 35,        // m: distancia máxima a un compañero vivo para la bonificación
+  bonus: 0.10,            // +10 % de puntos (→ XP) por acciones cerca de compañeros
+  bonusCapPerMatch: 500,  // tope de puntos extra por partida (= 250 XP)
+};

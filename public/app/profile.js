@@ -9,7 +9,7 @@ export async function mount(root, { navigate, signal }) {
     $('#goLogin', root).addEventListener('click', (e) => { e.preventDefault(); session.clear(); navigate('login'); });
     return;
   }
-  const draw = (me) => {
+  const draw = (me, mastery) => {
     const need = me.xp_to_next > 0 ? me.xp_into_level + me.xp_to_next : 0;
     const p = need ? Math.round(100 * me.xp_into_level / need) : 100;
     const acc = (() => { const sh = me.weapons.reduce((t, w) => t + w.shots, 0), ht = me.weapons.reduce((t, w) => t + w.hits, 0); return sh ? ht / sh : 0; })();
@@ -33,6 +33,8 @@ export async function mount(root, { navigate, signal }) {
       <section class="card" aria-labelledby="wpH"><h2 class="card-t" id="wpH" style="margin-bottom:12px">${icon('crosshair')}Armas</h2>
         ${me.weapons.length ? `<ul class="rows">${me.weapons.slice(0, 6).map((w) => `<li class="row"><span class="pos">${icon('crosshair')}</span><div style="min-width:0"><div class="nm">${esc(w.name)}</div><div class="meta">Precisión ${pct(w.accuracy)} · ${num(w.headshots)} cabezazos</div></div><div class="val">${num(w.kills)}</div></li>`).join('')}</ul>`
           : '<p class="mini-state">Aún no hay estadísticas de armas.</p>'}</section>
+      <section class="card span2" aria-labelledby="masteryH"><h2 class="card-t" id="masteryH">Dominio de armas y vehículos</h2>
+        ${mastery ? `<ul class="rows">${[...mastery.weapons, ...mastery.vehicles].map(m => `<li class="row"><div><div class="nm">${esc(m.name)}</div><div class="meta">${m.weaponId ? `${num(m.points)} puntos de dominio` : `${num(m.xp)} XP · ${esc(duration(m.seconds))}`}</div></div><div class="val">Nivel ${num(m.level)} / ${num(m.maxLevel)}</div></li>`).join('')}</ul>` : '<p class="mini-state">El dominio no está disponible en este servidor por ahora.</p>'}</section>
       <section class="card span2" aria-labelledby="hiH"><h2 class="card-t" id="hiH" style="margin-bottom:12px">${icon('flag')}Historial de partidas</h2>
         ${me.recent_matches.length ? `<ul class="rows">${me.recent_matches.map((m) => `<li class="row"><span class="res ${m.win ? 'res-win' : 'res-loss'}">${m.win ? 'VICTORIA' : 'DERROTA'}</span>
           <div style="min-width:0"><div class="nm">${esc(MAPS[m.map_id]?.name || m.map_id)}</div><div class="meta">${esc(MODES[m.mode_id]?.name || m.mode_id)} · ${esc(dateText(m.ended_at))}</div></div>
@@ -49,5 +51,6 @@ export async function mount(root, { navigate, signal }) {
     $('[data-retry]', root).addEventListener('click', () => navigate('profile'));
     return;
   }
-  draw(me);
+  const mastery = await api('/api/mastery', { signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]) }).catch(() => null);
+  if (!signal.aborted) draw(me, mastery);
 }

@@ -130,17 +130,92 @@ export function unlockedForLevel(level) {
   return res;
 }
 
+// ───────────────────────── Maestría por arma y por vehículo ─────────────────────────
+// Maestría de arma: niveles 1-10 según puntos = bajas + bajas a la cabeza (un headshot cuenta doble).
+// MASTERY_POINTS[n-1] = puntos necesarios para ALCANZAR el nivel n.
+export const MASTERY_MAX = 10;
+export const MASTERY_POINTS = [0, 10, 25, 50, 90, 140, 210, 300, 420, 600];
+// Accesorios que se desbloquean PARA ESA ARMA al alcanzar el nivel de maestría (además del nivel global de cuenta).
+export const MASTERY_REWARDS = [
+  { level: 2, kind: 'grip', id: 'vertical' },
+  { level: 3, kind: 'barrel', id: 'comp' },
+  { level: 4, kind: 'sight', id: 'holo' },
+  { level: 6, kind: 'sight', id: 'acog' },
+  { level: 7, kind: 'barrel', id: 'suppressor' },
+  { level: 8, kind: 'grip', id: 'angled' },
+  { level: 9, kind: 'barrel', id: 'heavy' },
+  { level: 10, kind: 'grip', id: 'laser' },
+];
+// Maestría de vehículo: XP acumulado con el vehículo (bajas, destrucciones). Sin accesorios: solo progreso/prestigio.
+export const VEHICLE_MASTERY_XP = [0, 300, 800, 1500, 2500, 4000, 6000, 9000, 13000, 18000];
+
+const masteryLvl = (table, v) => {
+  v = Math.max(0, Math.floor(Number(v) || 0));
+  let l = 1;
+  for (let i = 1; i < table.length; i++) if (v >= table[i]) l = i + 1;
+  return l;
+};
+export function weaponMasteryPoints({ kills = 0, headshots = 0 } = {}) {
+  return Math.max(0, Math.floor(Number(kills) || 0)) + Math.max(0, Math.floor(Number(headshots) || 0));
+}
+export function weaponMasteryLevel(stats) { return masteryLvl(MASTERY_POINTS, weaponMasteryPoints(stats)); }
+// Puntos totales que hacen falta para el siguiente nivel (null si ya está al máximo)
+export function masteryNextAt(level) { return level >= MASTERY_MAX ? null : MASTERY_POINTS[level]; }
+export function vehicleMasteryLevel(xp) { return masteryLvl(VEHICLE_MASTERY_XP, xp); }
+// XP de maestría de vehículo por partida (lo calcula SIEMPRE el servidor a partir de lo medido)
+export function vehicleXp({ kills = 0, seconds = 0, damage = 0 } = {}) {
+  const k = Math.max(0, Math.floor(Number(kills) || 0));
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  const d = Math.max(0, Math.floor(Number(damage) || 0));
+  return k * 40 + Math.floor(s / 30) * 2 + Math.floor(d / 50);
+}
+export function vehicleNextAt(level) { return level >= MASTERY_MAX ? null : VEHICLE_MASTERY_XP[level]; }
+
+// Recompensas de maestría aplicables a un arma: [{level, kind, id, name}]
+export function masteryRewardsFor(weaponId) {
+  const W = WEAPONS[weaponId];
+  if (!W || CLASS_BOUND_WEAPONS.includes(weaponId)) return [];
+  const out = [];
+  for (const r of MASTERY_REWARDS) {
+    if (r.kind === 'sight') { if (!W.sights.includes(r.id)) continue; } else if (W.noAttach) continue;
+    const src = r.kind === 'sight' ? SIGHTS : r.kind === 'barrel' ? BARRELS : GRIPS;
+    out.push({ ...r, name: src[r.id].name });
+  }
+  return out;
+}
+// Nivel de maestría mínimo con el que ese arma puede usar ese accesorio (Infinity si no hay vía por maestría)
+export function masteryLevelFor(weaponId, kind, id) {
+  const r = masteryRewardsFor(weaponId).find((x) => x.kind === kind && x.id === id);
+  return r ? r.level : Infinity;
+}
+// Accesorios por maestría ya conseguidos: {sights:[], barrels:[], grips:[]}
+export function masteryItems(weaponId, level) {
+  const out = { sights: [], barrels: [], grips: [] };
+  for (const r of masteryRewardsFor(weaponId)) if (level >= r.level) out[r.kind + 's'].push(r.id);
+  return out;
+}
+// ¿Puede `weaponId` llevar este accesorio? (nivel global O maestría del arma). unlocked.mastery = {weaponId: nivel}
+export function attachmentAllowed(unlocked, weaponId, kind, id) {
+  const g = GROUP_OF[kind];
+  if (unlocked[g].has(id)) return true;
+  const ml = unlocked.mastery ? unlocked.mastery[weaponId] : 0;
+  return !!ml && ml >= masteryLevelFor(weaponId, kind, id);
+}
+
 // ───────────────────────── Loadouts y desbloqueos ─────────────────────────
 // La mira por defecto de un arma (primera de su lista) siempre se puede usar: así el Reconocimiento
 // puede jugar con el SR-338 y su mira 8x desde el nivel 1 aunque la 8x suelta se desbloquee más tarde.
 export function sightAllowed(unlocked, weaponId, sightId) {
   const W = WEAPONS[weaponId];
   if (!W) return false;
-  return unlocked.sights.has(sightId) || W.sights[0] === sightId;
+  return W.sights[0] === sightId || attachmentAllowed(unlocked, weaponId, 'sight', sightId);
 }
 
-function problem(kind, id, level, name) {
-  return { kind, id, name, level, message: `${name} se desbloquea en el nivel ${level}` };
+function problem(kind, id, level, name, weaponId) {
+  let message = `${name} se desbloquea en el nivel ${level}`;
+  const ml = weaponId ? masteryLevelFor(weaponId, kind, id) : Infinity;
+  if (ml !== Infinity) message += ` (o con maestría ${ml} del ${WEAPONS[weaponId].name})`;
+  return { kind, id, name, level, message };
 }
 
 // Lista de objetos bloqueados que usa el loadout (ya normalizado con validLoadout). [] = todo correcto.
@@ -148,9 +223,9 @@ export function loadoutProblems(unlocked, lo) {
   const out = [];
   if (!unlocked.weapons.has(lo.pri)) out.push(problem('weapon', lo.pri, unlockLevel('weapon', lo.pri), WEAPONS[lo.pri].name));
   if (!unlocked.weapons.has(lo.sec)) out.push(problem('weapon', lo.sec, unlockLevel('weapon', lo.sec), WEAPONS[lo.sec].name));
-  if (!sightAllowed(unlocked, lo.pri, lo.sight)) out.push(problem('sight', lo.sight, unlockLevel('sight', lo.sight), SIGHTS[lo.sight].name));
-  if (!unlocked.barrels.has(lo.barrel)) out.push(problem('barrel', lo.barrel, unlockLevel('barrel', lo.barrel), BARRELS[lo.barrel].name));
-  if (!unlocked.grips.has(lo.grip)) out.push(problem('grip', lo.grip, unlockLevel('grip', lo.grip), GRIPS[lo.grip].name));
+  if (!sightAllowed(unlocked, lo.pri, lo.sight)) out.push(problem('sight', lo.sight, unlockLevel('sight', lo.sight), SIGHTS[lo.sight].name, lo.pri));
+  if (!attachmentAllowed(unlocked, lo.pri, 'barrel', lo.barrel)) out.push(problem('barrel', lo.barrel, unlockLevel('barrel', lo.barrel), BARRELS[lo.barrel].name, lo.pri));
+  if (!attachmentAllowed(unlocked, lo.pri, 'grip', lo.grip)) out.push(problem('grip', lo.grip, unlockLevel('grip', lo.grip), GRIPS[lo.grip].name, lo.pri));
   return out;
 }
 
@@ -169,7 +244,7 @@ export function restrictLoadout(unlocked, lo) {
   }
   return {
     cls: v.cls, pri, sec, sight,
-    barrel: unlocked.barrels.has(base.barrel) ? base.barrel : 'none',
-    grip: unlocked.grips.has(base.grip) ? base.grip : 'none',
+    barrel: attachmentAllowed(unlocked, pri, 'barrel', base.barrel) ? base.barrel : 'none',
+    grip: attachmentAllowed(unlocked, pri, 'grip', base.grip) ? base.grip : 'none',
   };
 }

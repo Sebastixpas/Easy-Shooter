@@ -1,0 +1,30 @@
+/* WARPATH · tokens visuales compartidos (portal, menú de la app, juego, lanzador).
+   Regla de diseño: todo es rectangular (radio 0), azul acero sobre fondo casi negro.
+   Nada de naranja como color de marca; el ámbar solo señala advertencias y el rojo, enemigos. */
+:root {
+  --wp-blue: #2f8cff;        /* acento principal */
+  --wp-blue-2: #6db3ff;      /* acento claro / texto resaltado */
+  --wp-blue-3: #1b5fc4;      /* acento oscuro / bordes activos */
+  --wp-ink: #031024;         /* texto sobre botón azul */
+  --wp-bg: #070b11;          /* fondo base */
+  --wp-bg-2: #0b121b;
+  --wp-panel: rgba(12, 20, 30, .88);
+  --wp-panel-solid: #0d141d;
+  --wp-panel-2: #142030;
+  --wp-line: rgba(120, 170, 230, .18);
+  --wp-line-2: rgba(120, 170, 230, .34);
+  --wp-txt: #e6edf5;
+  --wp-dim: #93a4b8;
+  --wp-ally: #3aa0ff;        /* aliados */
+  --wp-enemy: #ff4d4d;       /* enemigos / amenazas */
+  --wp-warn: #ffc247;        /* advertencias, información crítica */
+  --wp-ok: #43d58a;
+  --wp-r: 0px;
+  --wp-font: "Bahnschrift", "Rajdhani", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  --wp-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  --wp-cut: 10px;            /* tamaño del chaflán decorativo (esquina cortada) */
+}
+/* Esquina cortada reutilizable: clip-path rectilíneo, sin curvas. */
+.wp-cut { clip-path: polygon(var(--wp-cut) 0, 100% 0, 100% calc(100% - var(--wp-cut)), calc(100% - var(--wp-cut)) 100%, 0 100%, 0 var(--wp-cut)); }
+.wp-tag { display: inline-block; padding: 2px 8px; border: 1px solid var(--wp-line-2); color: var(--wp-blue-2); font: 700 11px/1.4 var(--wp-font); letter-spacing: .12em; text-transform: uppercase; }
+.wp-sq { border-radius: 0 !important; }

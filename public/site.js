@@ -1,4 +1,4 @@
-// EASY-SHOOTER · portada: sesión, servidores, comunidad y modales (ES module, sin dependencias)
+// WARPATH · portal: sesión, servidores, comunidad y modales (ES module, sin dependencias)
 const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = 'es_token';
 const NAME_KEY = 'es_name';
@@ -382,10 +382,11 @@ async function refreshServers(initial) {
     renderServers(list);
     $('statOnline').textContent = num(list.reduce((n, s) => n + (s.humans || 0), 0));
     $('statServers').textContent = num(list.length);
+    $('tileOnline').textContent = $('statOnline').textContent;
   } catch (e) {
     if (!serverOk) {
       srvBox.innerHTML = stateBox('err', 'No pudimos cargar los servidores', e.message, 'srvRetry');
-      $('statOnline').textContent = $('statServers').textContent = '–';
+      $('statOnline').textContent = $('statServers').textContent = $('tileOnline').textContent = '–';
     }
   }
   srvBox.setAttribute('aria-busy', 'false');
@@ -445,7 +446,7 @@ async function loadPlayers(reset) {
       $('playersCount').textContent = `Mostrando ${num(P.shown)} de ${num(P.total)} ${P.total === 1 ? 'jugador' : 'jugadores'}${P.q ? ` para «${P.q}»` : ''} · orden: ${$('playerSort').selectedOptions[0].textContent.toLowerCase()}`;
     }
     more.hidden = P.shown >= P.total;
-    if (reset && !P.q) $('statAccounts').textContent = num(P.total);
+    if (reset && !P.q) $('statAccounts').textContent = $('tileAccounts').textContent = num(P.total);
   } catch (e) {
     if (seq !== P.seq) return;
     if (reset || !pBox.querySelector('.plist')) { pBox.innerHTML = stateBox('err', 'No pudimos cargar a los jugadores', e.message, 'plRetry'); more.hidden = true; }
@@ -466,7 +467,7 @@ pBox.addEventListener('click', (e) => {
   if (b) openProfile(b.dataset.user, b);
 });
 async function refreshStats() {
-  try { const r = await api('/api/players?limit=1'); $('statAccounts').textContent = num(r.total); } catch { $('statAccounts').textContent = '–'; }
+  try { const r = await api('/api/players?limit=1'); $('statAccounts').textContent = $('tileAccounts').textContent = num(r.total); } catch { $('statAccounts').textContent = '–'; }
 }
 
 // ------------------------------------------------------------------ perfil público
@@ -520,12 +521,29 @@ async function openProfile(username, trigger) {
   }
 }
 
+// ------------------------------------------------------------------ descargas (estado real)
+// Solo se enlaza lo que el servidor publica de verdad (https). Sin enlace: «aún no publicado».
+async function loadDownloads() {
+  try {
+    const v = await api('/api/client-version');
+    const card = $('dlLinux'), tag = card.querySelector('[data-dl-status]');
+    if (v && typeof v.downloadUrl === 'string' && /^https:\/\//.test(v.downloadUrl)) {
+      const a = document.createElement('a');
+      a.className = 'btn btn-primary'; a.href = v.downloadUrl; a.rel = 'noopener noreferrer';
+      a.textContent = `Descargar AppImage${v.latestVersion ? ' · v' + v.latestVersion : ''}`;
+      tag.replaceWith(a);
+      $('tileDl').textContent = 'Linux disponible';
+    }
+  } catch { /* se mantiene «aún no publicado» */ }
+}
+
 // ------------------------------------------------------------------ arranque
 async function boot() {
   renderSession();
   loadSession();
   refreshServers(true);
   loadPlayers(true);
+  loadDownloads();
   const qp = new URLSearchParams(location.search).get('auth') || location.hash.replace('#', '');
   if ((qp === 'login' || qp === 'register') && !session.token) setTimeout(() => openAuth(qp), 0);
   setInterval(() => { if (!document.hidden) refreshServers(); }, 10000);

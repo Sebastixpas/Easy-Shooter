@@ -1,6 +1,6 @@
 // API HTTP JSON (/api/*) — cuentas, perfil, catálogo, loadouts, clasificación
 import { register, login, logout, loginLimiter, cleanExpiredSessions } from './db/auth.js';
-import { getAccountByToken, getProfile, getUnlocked, getLoadouts, saveLoadout, getLeaderboard, listPlayers, getPublicProfile } from './db/progression.js';
+import { getAccountByToken, getProfile, getUnlocked, getMastery, getLoadouts, saveLoadout, getLeaderboard, listPlayers, getPublicProfile } from './db/progression.js';
 import { getCatalog } from './db/catalog.js';
 import { AppError } from './db/errors.js';
 import { normalizeSettings } from '../shared/preferences.js';
@@ -121,6 +121,7 @@ export function createApi({ db, getServers } = {}) {
       const account = token ? getAccountByToken(db, token) : null;
       return { body: { guest: !account, ...setToArr(getUnlocked(db, account ? account.id : null)) } };
     },
+    'GET /api/mastery': async (req) => ({ body: getMastery(db, authed(req).account.id) }),
     'GET /api/loadouts': async (req) => ({ body: getLoadouts(db, authed(req).account.id) }),
     'GET /api/leaderboard': async (req, url) => {
       const by = url.searchParams.get('by') || 'xp';

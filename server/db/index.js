@@ -6,6 +6,6 @@ export {
   LoginLimiter, loginLimiter, validateUsername, validatePassword, validateEmail, SESSION_TTL_MS,
 } from './auth.js';
 export {
-  getAccountByToken, getProfile, getUnlocked, getLoadouts, saveLoadout, recordMatch, getLeaderboard, bindStore, listPlayers, getPublicProfile,
+  getAccountByToken, getProfile, getUnlocked, getMastery, getLoadouts, saveLoadout, recordMatch, getLeaderboard, bindStore, listPlayers, getPublicProfile,
 } from './progression.js';
 export { AppError } from './errors.js';

@@ -1,28 +1,24 @@
-// Intro cinemática: precarga /api/health y los módulos de la app con barra de progreso real.
+// WARPATH · intro: logo y precarga: precarga /api/health y los módulos de la app con barra de progreso real.
 import { sstore, appSettings, wait, icon } from './lib.js';
 
 const PRELOAD = [
   '/shared/weapons.js', '/shared/progression.js', '/shared/maps.js', '/shared/modes.js',
   './auth.js', './home.js', './servers.js', './classes.js', './settings.js', './profile.js',
 ];
-const LOGO = 'EASY-SHOOTER';
 
 export async function mount(root, { navigate }) {
   const reduce = appSettings.get().reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const letters = [...LOGO].map((c, i) => `<span class="${c === '-' ? 'dash' : ''}" style="--i:${i}">${c}</span>`).join('');
   const parts = Array.from({ length: 16 }, (_, i) => {
     const r = (n) => ((i * 9301 + n * 49297) % 233280) / 233280;
     return `<i style="--x:${(r(1) * 100).toFixed(1)}%;--s:${(2 + r(2) * 3).toFixed(1)}px;--d:${(6 + r(3) * 7).toFixed(1)}s;--dl:${(r(4) * -9).toFixed(1)}s;--dx:${((r(5) - .5) * 80).toFixed(0)}px"></i>`;
   }).join('');
   root.innerHTML = `
-  <section class="intro" id="introRoot" aria-label="Introducción de EASY-SHOOTER">
+  <section class="intro" id="introRoot" aria-label="Introducción de WARPATH">
     <div class="intro-lines"></div><div class="intro-vignette"></div>
     <div class="parts" aria-hidden="true">${parts}</div>
     <button type="button" class="btn btn-outline intro-skip" id="introSkip">Saltar</button>
     <div class="intro-stage">
-      <img class="intro-emblem" src="/app/icons/icon-512.png" width="190" height="190" alt="" decoding="async">
-      <h1 class="intro-logo" aria-label="EASY-SHOOTER">${letters}</h1>
-      <p class="intro-tag">Shooter multijugador</p>
+      <img class="intro-logo" src="/assets/warpath-logo.webp" width="1200" height="788" alt="WARPATH · Total Dominion" decoding="async" fetchpriority="high">
       <div class="intro-load">
         <div class="intro-bar" role="progressbar" aria-label="Cargando" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="introBarWrap"><i id="introBar"></i></div>
         <div class="intro-status" id="introStatus" role="status" aria-live="polite">Conectando…</div>

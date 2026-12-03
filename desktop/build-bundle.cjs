@@ -10,7 +10,7 @@ const project = path.resolve(__dirname, '..');
 const bundle = path.join(__dirname, 'bundle');
 const three = path.dirname(path.dirname(require.resolve('three', { paths: [project] })));
 const copies = [
-  ...['app', 'js', 'assets', 'play.html', 'style.css'].map((name) => [`public/${name}`, name]),
+  ...['app', 'js', 'assets', 'play.html', 'style.css', 'warpath.css'].map((name) => [`public/${name}`, name]),
   ['shared', 'shared'],
   ['desktop/launcher', 'launcher'], ['desktop/icon.png', 'launcher/icon.png'],
   [path.join(three, 'build/three.module.js'), 'lib/three.module.js'],

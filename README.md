@@ -1,6 +1,8 @@
-# LÍNEA DE FUEGO
+# WARPATH · Total Dominion
 
-Shooter multijugador estilo Battlefield 4 para **navegador**: se juega en **PC y celular** desde un link, sin instalar nada.
+![WARPATH](public/assets/warpath-logo.webp)
+
+Shooter militar multijugador por equipos con identidad propia, inspirado en la profundidad jugable de los shooters de guerra combinada. Se juega con **clientes descargables** (Linux AppImage hoy; Windows y Android en revisión) que se conectan a los servidores; el portal web solo ofrece descargas, cuentas, comunidad y estado de los servidores.
 
 - **5 mapas** (Colinas del Valle, Dunas de Sirocco, Paso Nevado, Distrito Cero —ciudad—, Puerto Industrial), cada uno con **4 variantes de tamaño**.
 - **4 modos**: Conquista pequeña (3 banderas), Conquista grande (5 banderas, muchos vehículos), Dominación (zona compacta, captura rápida, sin vehículos) y Combate por equipos (sin banderas, 75 bajas).
@@ -26,7 +28,7 @@ npm start
 ```
 Abre `http://localhost:3000` para ver la portada o `http://localhost:3000/app/` para abrir la aplicación. En producción está disponible en `https://sebastixpasdev.prod.page/app/`. La aplicación y el juego necesitan conexión con el servidor; la URL del servidor es el mismo origen desde el que se abre la app.
 
-**Instalar:** en Chrome o Edge de PC/Android, abre la app con HTTPS y elige «Instalar» desde el navegador o el botón de la app, si aparece. En iPhone/iPad, abre la app en Safari y elige Compartir → «Añadir a pantalla de inicio». Es una PWA, no un archivo instalador nativo ni una app de tienda. La disponibilidad y comportamiento dependen del navegador.
+**Clientes:** `desktop/` (Electron: Linux AppImage / Windows NSIS, con menú y juego empaquetados y comprobación de versión obligatoria) y `android-app/` (WebView que carga el cliente remoto; aún sin paquete local). Consulta sus README para compilar.
 
 **En red local:** desde el celular abre `http://IP-DE-TU-PC:3000/app/`. La instalación y el service worker normalmente requieren HTTPS (o localhost); usa la URL pública HTTPS para instalarla.
 
@@ -50,7 +52,7 @@ El juego es **un solo proceso Node** que sirve la página y el WebSocket por el 
 # en el servidor
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs
-git clone https://github.com/Sebastixpas/Easy-Shooter.git && cd Easy-Shooter
+git clone https://github.com/Sebastixpas/WARPATH.git && cd WARPATH
 npm install --omit=dev
 sudo npm i -g pm2
 pm2 start server/index.js --name easy-shooter

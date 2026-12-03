@@ -61,21 +61,21 @@ test('protocol serves nothing but the launcher until the version check unlocks i
   const root = path.join(__dirname, '..', 'bundle');
   let unlocked = false;
   const handler = makeProtocolHandler({ root, isUnlocked: () => unlocked, fetcher: json({}) });
-  assert.equal((await handler(new Request('easy-shooter://client/launcher/'))).status, 200);
-  assert.equal((await handler(new Request('easy-shooter://client/app/'))).status, 403);
-  assert.equal((await handler(new Request('easy-shooter://client/api/me'))).status, 403);
+  assert.equal((await handler(new Request('warpath://client/launcher/'))).status, 200);
+  assert.equal((await handler(new Request('warpath://client/app/'))).status, 403);
+  assert.equal((await handler(new Request('warpath://client/api/me'))).status, 403);
   unlocked = true;
-  assert.equal((await handler(new Request('easy-shooter://client/app/'))).status, 200);
+  assert.equal((await handler(new Request('warpath://client/app/'))).status, 200);
 });
 
 test('proxy does not relay non-JSON, cookies or oversized bodies', async () => {
   const root = path.join(__dirname, '..', 'bundle');
   const html = async () => new Response('<script>x</script>', { headers: { 'Content-Type': 'text/html', 'Set-Cookie': 'a=b' } });
   const h = makeProtocolHandler({ root, isUnlocked: () => true, fetcher: html });
-  const bad = await h(new Request('easy-shooter://client/api/me'));
+  const bad = await h(new Request('warpath://client/api/me'));
   assert.equal(bad.status, 502);
   assert.equal(bad.headers.get('set-cookie'), null);
   const ok = makeProtocolHandler({ root, isUnlocked: () => true, fetcher: json({ ok: true }) });
-  const big = await ok(new Request('easy-shooter://client/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: 'x'.repeat(9000) }));
+  const big = await ok(new Request('warpath://client/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: 'x'.repeat(9000) }));
   assert.equal(big.status, 413);
 });

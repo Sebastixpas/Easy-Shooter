@@ -1,46 +1,45 @@
+/* WARPATH · lanzador. Rectangular, azul acero sobre casi negro. Los tokens --wp-* vienen de /warpath.css; los valores de reserva son los mismos. */
 :root {
   color-scheme: dark;
-  font-family: system-ui, sans-serif;
-  background: #0b0f14;
-  color: #ecf0f4;
+  --blue: var(--wp-blue, #2f8cff); --blue-2: var(--wp-blue-2, #6db3ff); --blue-3: var(--wp-blue-3, #1b5fc4); --ink: var(--wp-ink, #031024);
+  --line: var(--wp-line-2, rgba(120,170,230,.34)); --dim: var(--wp-dim, #93a4b8);
+  --font: var(--wp-font, "Bahnschrift", "Rajdhani", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif);
+  --mono: var(--wp-mono, ui-monospace, Consolas, monospace);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #070b11; color: #e6edf5;
 }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; border-radius: 0 !important; }
 body {
-  margin: 0;
-  min-height: 100vh;
-  padding: clamp(1rem, 5vw, 3rem);
-  display: grid;
-  place-items: center;
-  background: radial-gradient(ellipse at 50% 0, #21221e 0, #0b0f14 58%);
+  margin: 0; min-height: 100vh; padding: clamp(1rem, 5vw, 3rem); display: grid; place-items: center;
+  background: radial-gradient(ellipse 90% 60% at 70% -10%, rgba(47,140,255,.28), transparent 60%), linear-gradient(165deg, #0f1b29, #070b11 60%);
 }
-main {
-  width: min(100%, 35rem);
-  padding: clamp(1.25rem, 5vw, 2.5rem);
-  background: #121922;
-  border: 1px solid #39414c;
-  border-radius: .75rem;
-  box-shadow: 0 12px 48px #0005;
-}
-header { display: flex; align-items: center; gap: .75rem; font-weight: 700; }
-header img { border-radius: .375rem; }
-h1 { margin: 1.4rem 0 .6rem; font-size: clamp(1.35rem, 4vw, 2rem); }
-p { margin: 0 0 .85rem; color: #bdc8d2; line-height: 1.55; }
-#versions { font-size: .9rem; }
+main { width: min(100%, 38rem); padding: clamp(1.1rem, 4vw, 2rem); background: rgba(11,18,27,.94); border: 1px solid var(--line); border-top: 3px solid var(--blue); box-shadow: 0 16px 56px rgba(0,0,0,.6); }
+header { display: flex; justify-content: center; }
+.logo { width: min(100%, 24rem); height: auto; aspect-ratio: 1200 / 788; }
+.panel { margin-top: .6rem; padding-left: 1rem; border-left: 4px solid var(--blue); }
+.step { margin: 0 0 .25rem; font: 700 .7rem var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--blue-2); }
+h1 { margin: 0 0 .6rem; font: 900 clamp(1.35rem, 4vw, 1.9rem)/1.1 var(--font); letter-spacing: .05em; text-transform: uppercase; }
+p { margin: 0 0 .85rem; color: #b8c7d9; line-height: 1.55; }
+#versions { font: 600 .78rem var(--mono); letter-spacing: .04em; padding: .6rem .8rem; border: 1px solid var(--line); background: rgba(47,140,255,.08); color: var(--blue-2); }
+.scan { height: 4px; background: rgba(109,179,255,.15); overflow: hidden; position: relative; }
+.scan i { position: absolute; inset: 0 auto 0 0; width: 35%; background: linear-gradient(90deg, transparent, var(--blue-2), transparent); animation: scan 1.3s linear infinite; }
+.scan.done { display: none; }
+@keyframes scan { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 .actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.25rem; }
 .actions:has(> :not([hidden])) + #feedback { margin-top: .75rem; }
 #feedback:empty, .actions:not(:has(> :not([hidden]))) { display: none; }
 button {
-  font: inherit;
-  font-weight: 700;
-  padding: .65rem 1rem;
-  border-radius: .375rem;
-  min-height: 44px;
-  color: #ecf0f4;
-  background: #1d2734;
-  border: 1px solid #5a697c;
-  cursor: pointer;
+  font: 700 .85rem var(--font); letter-spacing: .1em; text-transform: uppercase; padding: .65rem 1.2rem; min-height: 44px;
+  color: #e6edf5; background: rgba(47,140,255,.1); border: 1px solid var(--line); cursor: pointer;
 }
-#download, .actions:has(#download[hidden]) #retry { color: #15120a; background: #f5a524; border-color: #f5a524; }
-button:hover:not(:disabled) { filter: brightness(1.16); }
-button:disabled { opacity: .7; cursor: wait; }
+#download, .actions:has(#download[hidden]) #retry { color: var(--ink); background: var(--blue); border-color: var(--blue); font-weight: 900; }
+button:hover:not(:disabled) { background: var(--blue-2); border-color: var(--blue-2); color: var(--ink); }
+button:disabled { opacity: .6; cursor: wait; }
 button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+body.is-error main { border-top-color: #ff4d4d; }
+body.is-error .panel { border-left-color: #ff4d4d; }
+body.is-error .step { color: #ff9c9c; }
+body.is-update main { border-top-color: #ffc247; }
+body.is-update .panel { border-left-color: #ffc247; }
+body.is-update .step { color: #ffc247; }
+@media (prefers-reduced-motion: reduce) { .scan i { animation: none; width: 100%; opacity: .5; } }

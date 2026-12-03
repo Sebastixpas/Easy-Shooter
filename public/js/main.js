@@ -4,7 +4,7 @@ import {
   initWorld, getMap, terrainHeight, moveCharacter, raycast, rayPlayer, rayVehicle, collideCircle, dirFromAngles, FLAGS, BASES,
 } from '/shared/world.js';
 import { PL, TEAMS, SNAP_RATE } from '/shared/constants.js';
-import { WEAPONS, CLASSES, SIGHTS, VEHICLES, GADGETS, attachMods, weaponLabel } from '/shared/weapons.js';
+import { WEAPONS, CLASSES, SIGHTS, VEHICLES, TANK_AMMO, GADGETS, attachMods, weaponLabel } from '/shared/weapons.js';
 import * as R from './render.js';
 import * as FX from './effects.js';
 import { makeSoldier, animateSoldier, makeBeacon, textSprite, M } from './models.js';
@@ -13,7 +13,8 @@ import { makeVehicle } from './vehicles.js';
 import { I, initInput, consume, endFrame, setEnabled, isTouch, setAdsToggle, syncAdsButton, setBindings } from './input.js';
 import * as H from './hud.js';
 import * as A from './audio.js';
-import { normalizeSettings } from '/shared/preferences.js';
+import { normalizeSettings, PRESETS } from '/shared/preferences.js';
+import { bindMatchSettings } from './match-settings.js';
 
 const $ = H.$;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -27,7 +28,7 @@ const nowS = () => performance.now() / 1000;
 // ------------------------------------------------------------------ ajustes
 let cachedSettings;
 try { cachedSettings = JSON.parse(localStorage.getItem('ldf_settings') || 'null'); } catch {}
-const settings = normalizeSettings(cachedSettings || {quality: isTouch ? 'low' : 'med'});
+const settings = normalizeSettings(cachedSettings || (isTouch ? PRESETS.movil : PRESETS.equilibrado));
 const saveSettings = async () => {
   try { localStorage.setItem('ldf_settings', JSON.stringify(settings)); } catch {}
   const token = lsGet('es_token');
@@ -47,6 +48,7 @@ const S = {
   remotes: new Map(), vehs: new Map(), roster: new Map(), flags: [], tickets: [300, 300],
   serverOffset: null, deadAt: 0, deadUntilLocal: 0, killerPos: null, roundOver: false,
   lastSend: 0, beacon: null, beaconMesh: null, shake: 0, lastSnapAt: 0, deadRemain: 0, cannonCd: 0,
+  squads: [], squadMark: null,
   you: [100, 0, 2, 0, 0, 0],
   flinchP: 0, flinchR: 0, kickP: 0, bobT: 0, stepAcc: 0, lean: 0, wasGround: true, lastVy: 0, enclosure: 0, lastHurtAt: 0, whizAt: 0,
 };
@@ -54,8 +56,8 @@ const W = { slots: {}, cur: 'primary', reloadUntil: 0, nextShot: 0, needRelease:
 
 // ------------------------------------------------------------------ inicio
 const canvas = $('c');
-R.initRender(canvas, settings.quality);
-FX.initEffects(settings.quality);
+R.initRender(canvas, settings.quality, settings);
+FX.initEffects(settings.quality, settings);
 A.setVolume(settings.vol);
 A.setVolumes({ fx: settings.sfx, amb: settings.amb, music: settings.music });
 setAdsToggle(settings.adsToggle);
@@ -133,7 +135,12 @@ const send = (o) => { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringif
 
 // ------------------------------------------------------------------ pantallas
 function deployCtx() {
-  return { team: S.team, flags: S.flags, flagDefs: FLAGS, bases: BASES, beacon: S.beacon, vehicles: [...S.vehs.values()].map((v) => ({ id: v.id, type: v.type, team: v.team, x: v.cur?.x || 0, z: v.cur?.z || 0, seats: v.seats, destroyed: v.destroyed })) };
+  const allies=[];
+  for(const r of S.remotes.values()) {
+    const st=r.buf.at(-1);
+    if(r.team===S.team&&r.alive&&st) allies.push({id:r.id,x:st.x,z:st.z,name:playerName(r.id)});
+  }
+  return { id:S.id, team:S.team, tickets:S.tickets, squads:S.squads, mark:activeSquadMark(), allies, send, flags:S.flags, flagDefs:FLAGS, bases:BASES, beacon:S.beacon, vehicles:[...S.vehs.values()].filter(v=>v.cur).map(v=>({id:v.id,type:v.type,team:v.team,x:v.cur.x,z:v.cur.z,seats:v.seats,destroyed:v.destroyed})) };
 }
 function openDeploy() {
   $('death').classList.add('hidden');
@@ -167,30 +174,21 @@ function showPause(v) {
 }
 $('resumeBtn').onclick = () => { showPause(false); lockPointer(); };
 $('redeployBtn').onclick = () => { showPause(false); send({ t: 'suicide' }); };
-const openSettings = () => {
-  $('settings').classList.remove('hidden');
-  $('sSens').value = settings.sens; $('sFov').value = settings.fov; $('sVol').value = settings.vol;
-  $('sQual').value = settings.quality; $('sInvert').checked = settings.invert; $('sAdsToggle').checked = settings.adsToggle;
-  if ($('sSfx')) { $('sSfx').value = settings.sfx; $('sAmb').value = settings.amb; $('sMusic').value = settings.music; }
-  updSettingLabels();
+const applyHudSettings = () => {
+  $('hud').style.setProperty('--hs',settings.hudScale);
+  $('fps').classList.toggle('hidden',!settings.showFps);
 };
-const updSettingLabels = () => {
-  $('sSensV').textContent = Number($('sSens').value).toFixed(2); $('sFovV').textContent = $('sFov').value; $('sVolV').textContent = Math.round($('sVol').value * 100);
-  if ($('sSfx')) { $('sSfxV').textContent = Math.round($('sSfx').value * 100); $('sAmbV').textContent = Math.round($('sAmb').value * 100); $('sMusicV').textContent = Math.round($('sMusic').value * 100); }
-};
-// Los controles de audio se aplican en vivo para oír el resultado
-const liveAudio = () => { A.setVolume(Number($('sVol').value)); A.setVolumes({ fx: Number($('sSfx')?.value ?? 1), amb: Number($('sAmb')?.value ?? 0.7), music: Number($('sMusic')?.value ?? 0.5) }); };
-for (const id of ['sSens', 'sFov', 'sVol', 'sSfx', 'sAmb', 'sMusic']) if ($(id)) $(id).oninput = () => { updSettingLabels(); if (/Vol|Sfx|Amb|Music/.test(id)) { A.initAudio(); liveAudio(); } };
-$('settingsBtn').onclick = openSettings; $('pauseSettingsBtn').onclick = openSettings;
-$('settingsClose').onclick = () => {
-  settings.sens = Number($('sSens').value); settings.fov = Number($('sFov').value); settings.vol = Number($('sVol').value);
-  const q = $('sQual').value; settings.invert = $('sInvert').checked; settings.adsToggle = $('sAdsToggle').checked;
-  if ($('sSfx')) { settings.sfx = Number($('sSfx').value); settings.amb = Number($('sAmb').value); settings.music = Number($('sMusic').value); }
-  if (q !== settings.quality) { settings.quality = q; R.setQuality(q); FX.setEffectsQuality(q); }
-  A.setVolume(settings.vol); A.setVolumes({ fx: settings.sfx, amb: settings.amb, music: settings.music }); setAdsToggle(settings.adsToggle);
-  saveSettings();
-  $('settings').classList.add('hidden');
-};
+applyHudSettings();
+bindMatchSettings(settings, next => {
+  if (JSON.stringify(settings) === JSON.stringify(next)) return;
+  Object.assign(settings,next);
+  const {needsReload}=R.applyGraphics(settings);
+  FX.applyGraphics(settings);
+  A.setVolume(settings.vol); A.setVolumes({fx:settings.sfx,amb:settings.amb,music:settings.music});
+  setAdsToggle(settings.adsToggle); setBindings(settings.bindings); applyHudSettings();
+  if(needsReload) H.notify('El suavizado se aplicará al volver a abrir la partida.');
+  void saveSettings();
+}, $);
 // Chat
 $('chatIn').addEventListener('keydown', (e) => {
   e.stopPropagation();
@@ -237,6 +235,7 @@ function clearWorldState() {
   $('tbSeat')?.classList.add('hidden');
 }
 
+const activeSquadMark = () => S.squadMark?.until>nowS() ? S.squadMark : null;
 function onMsg(m) {
   switch (m.t) {
     case 'welcome':
@@ -272,10 +271,24 @@ function onMsg(m) {
     case 'full': loginMsg('El servidor está lleno.'); break;
     case 'teamset': S.team = m.team; S.beacon = null; removeBeacon(); H.openDeploy(deployCtx()); H.notify(`Ahora estás en ${TEAMS[m.team].name}`); break;
     case 's': onSnap(m); break;
+    case 'squads':
+      S.squads=m.l;
+      if(!S.squads.some(s=>s.n===S.squadMark?.sq&&s.m.includes(S.id))) S.squadMark=null;
+      if(H.deployOpen()) H.refreshSquads(deployCtx());
+      break;
+    case 'squad_mark':
+      S.squadMark=m.clear?null:{x:m.x,z:m.z,sq:m.sq,until:nowS()+m.ttl};
+      break;
+    case 'squad_err':
+      H.notify(({spawn_blocked:'Aparición en escuadrón no segura; se usó la base.',squad_full:'El escuadrón está lleno.',not_leader:'Solo el líder puede marcar.'})[m.r] || 'No se pudo completar la acción de escuadrón.');
+      break;
+    case 'tank_err':
+      H.notify(m.r==='no_rounds'?'Esa munición se agotó.':m.r==='no_charges'?'No quedan cargas.':'Sistema en recarga.');
+      break;
     case 'ev': for (const e of m.l) onEvent(e); break;
     case 'roster':
       S.roster.clear();
-      for (const [id, name, team, bot, kills, deaths, score, cls] of m.l) S.roster.set(id, { id, name, team, bot, kills, deaths, score, cls });
+      for (const [id, name, team, bot, kills, deaths, score, cls, squad] of m.l) S.roster.set(id, { id, name, team, bot, kills, deaths, score, cls, squad });
       break;
     case 'spawn': onSpawn(m); break;
     case 'dead': onDead(m); break;
@@ -815,6 +828,7 @@ function updateDriver(dt, t) {
     const cam = R.camera;
     const [dx, dy, dz] = dirFromAngles(S.camYaw, S.camPitch);
     const tt = raycast(cam.position.x, cam.position.y, cam.position.z, dx, dy, dz, 350, 2);
+    S.vehicleRange = tt < 350 ? tt : null;
     const aim = [cam.position.x + dx * tt, cam.position.y + dy * tt, cam.position.z + dz * tt];
     S.aimPoint = aim;
     if (veh) {
@@ -826,11 +840,11 @@ function updateDriver(dt, t) {
       const dty = wrap(desYaw - v.yaw - v.ty);
       v.ty = wrap(v.ty + clamp(dty, -1.3 * dt, 1.3 * dt));
       v.gp = clamp(v.gp + clamp(desPitch - v.gp, -0.8 * dt, 0.8 * dt), -0.15, 0.35);
-      if (I.fire && S.cannonCd <= 0 && !S.roundOver) {
+      if (I.fire && S.cannonCd <= 0 && !S.roundOver && (!S.you[7] || S.you[7][S.you[6] === 'ap' ? 1 : 0] > 0)) {
         const mz = veh.parts.muzzle.getWorldPosition(new THREE.Vector3());
         const dir = mz.clone().sub(piv).normalize();
         send({ t: 'proj', k: 'shell', o: [r2(mz.x), r2(mz.y), r2(mz.z)], d: [dir.x, dir.y, dir.z].map((c) => Math.round(c * 1000) / 1000) });
-        S.cannonCd = VEHICLES.tank.cannonReload;
+        S.cannonCd = TANK_AMMO[S.you[6]]?.reload || VEHICLES.tank.cannonReload;
         A.playLaunch('shell', 0, 0);
         S.shake = Math.max(S.shake, 0.6); S.flinchP += 0.03;
         FX.muzzleFlash(mz, 0xffa050, 3.5);
@@ -1231,22 +1245,12 @@ function updateHud(t, zoom) {
     H.setCrosshair(px, S.ads < 0.5 && !S.me.sprint);
   } else H.setCrosshair(0, false);
   $('vcross').classList.toggle('hidden', !(S.alive && inVeh));
-  // HUD de vehículo
-  const vh = $('vehHud');
-  if (inVeh) {
-    const v = S.vehs.get(S.vehicle.id);
-    vh.classList.remove('hidden');
-    if (v) {
-      const def = VEHICLES[v.type];
-      $('vehName').textContent = def.name.toUpperCase();
-      $('vehBar').style.width = (100 * v.hp / def.hp) + '%';
-      $('vehBar').style.background = v.hp > def.hp * 0.5 ? '#6fdc6f' : v.hp > def.hp * 0.25 ? '#f5a524' : '#f05252';
-      $('vehSeat').textContent = `${def.seats[S.vehicle.seat]} · ${isTouch ? 'ASIENTO para cambiar' : 'X cambiar asiento · E bajar'}`;
-      const showC = v.type === 'tank' && S.vehicle.seat === 0;
-      $('cannon').classList.toggle('hidden', !showC);
-      if (showC) $('cannonBar').style.width = (100 * (1 - Math.max(0, S.cannonCd) / VEHICLES.tank.cannonReload)) + '%';
-    }
-  } else vh.classList.add('hidden');
+  $('hud').classList.toggle('inveh',inVeh);
+  $('vehHud').classList.toggle('hidden',!inVeh);
+  if(inVeh) {
+    const v=S.vehs.get(S.vehicle.id);
+    if(v && t-(S.lastVehHud||0)>.065) { S.lastVehHud=t; updateVehicleHud(v); }
+  }
   // marca del cañón
   const bm = $('barrelMark');
   if (S.myVeh && S.myVeh.type === 'tank') {
@@ -1270,7 +1274,7 @@ function updateHud(t, zoom) {
     if (nv) promptText = `${VEHICLES[nv.v.type].name} — ${VEHICLES[nv.v.type].seats[nv.seat]}`;
   }
   pr.classList.toggle('hidden', !promptText || isTouch);
-  if (promptText) pr.textContent = 'E · Subir: ' + promptText;
+  if (promptText) pr.textContent = `${keyLabel('use')} · Subir: ${promptText}`;
   $('tbUse').classList.toggle('hidden', !(isTouch && S.alive && (promptText || inVeh)));
   $('tbUseLbl').textContent = inVeh ? 'BAJAR' : 'SUBIR';
   $('spawnProt').classList.toggle('hidden', !(S.alive && S.prot));
@@ -1292,18 +1296,19 @@ function updateHud(t, zoom) {
   if (t - lastMinimap > 0.066) {
     lastMinimap = t;
     const mates = [], enemies = [], vehicles = [];
+    const group = S.squads.find(s=>s.m.includes(S.id));
     for (const r of S.remotes.values()) {
       if (!r.alive || !r.soldier || !r.soldier.group.visible) continue;
       const p = r.soldier.group.position;
-      if (r.team === S.team) mates.push(p); else if (r.spotted) enemies.push(p);
+      if (r.team === S.team) mates.push({x:p.x,z:p.z,squad:group?.m.includes(r.id)}); else if (r.spotted) enemies.push(p);
     }
     for (const v of S.vehs.values()) {
       if (v.destroyed || !v.cur) continue;
       const occupied = v.seats.some((s) => s >= 0);
-      if (v.team !== S.team && occupied && !v.seats.some((s) => S.remotes.get(s)?.spotted)) continue;
+      if (v.team !== S.team && (!occupied || !v.seats.some((s) => S.remotes.get(s)?.spotted))) continue;
       vehicles.push({ x: v.cur.x, z: v.cur.z, yaw: v.cur.yaw, type: v.type, color: v.team === S.team ? '#7fb0ff' : occupied ? '#ff6060' : '#cccccc' });
     }
-    H.drawMinimap(S.me, viewYaw(), S.flags, FLAGS, mates, enemies, vehicles, S.beacon);
+    H.drawMinimap(S.me, viewYaw(), S.flags, FLAGS, mates, enemies, vehicles, S.beacon, settings, activeSquadMark());
     // brújula
     if (S.alive) {
       const items = [];
@@ -1317,21 +1322,62 @@ function updateHud(t, zoom) {
   if (H.deployOpen()) H.setDeployButton(S.deadRemain, S.roundOver);
 }
 
+const keyLabel = action => settings.bindings[action].replace(/^(Key|Digit)/,'');
+function updateVehicleHud(v) {
+  const def=VEHICLES[v.type], driver=S.vehicle.seat===0, cannon=v.type==='tank'&&driver;
+  const hp=clamp(v.hp/def.hp,0,1), ammo=S.you[6];
+  const tank=v.type==='tank'&&Array.isArray(S.you[7]);
+  $('vehName').textContent=def.name.toUpperCase();
+  $('vehBar').style.width=`${hp*100}%`;
+  $('vehHpTxt').textContent=`${Math.round(hp*100)}%`;
+  $('vehSeat').textContent=def.seats[S.vehicle.seat];
+  $('vehSpd').textContent=Math.round(Math.abs(S.myVeh?.speed ?? v.cur?.speed ?? 0)*3.6);
+  $('vehWpnName').textContent=cannon?'CAÑÓN':driver?'CONDUCCIÓN':'AMETRALLADORA';
+  $('vehAmmoType').textContent=cannon?ammo?.toUpperCase()||'OBÚS':driver?'—':'MONTADA';
+  const count=tank ? S.you[7][ammo==='ap'?1:0] : null;
+  $('vehAmmoNum').textContent=cannon && count!==null?count:'—';
+  $('vehState').textContent=cannon?(count===0?'AGOTADA':S.cannonCd>0?'RECARGA':'LISTO'):'—';
+  $('cannon').classList.toggle('hidden',!cannon);
+  $('cannonBar').style.width=`${100*clamp(1-S.cannonCd/(TANK_AMMO[ammo]?.reload||def.cannonReload||1),0,1)}%`;
+  $('vehRange').textContent=cannon&&S.vehicleRange!==null&&Number.isFinite(S.vehicleRange)?`${Math.round(S.vehicleRange)} m`:'—';
+  $('vehFov').textContent=`×${(settings.fov/R.camera.fov).toFixed(1)}`;
+  $('vehProt').textContent=tank?(S.you[9]<0?'APAGADA':S.you[8]>0?`${Math.ceil(S.you[8])} s`:S.you[9]>0?`LISTA · ${S.you[9]}`:'SIN CARGAS'):'—';
+  $('vehSmoke').textContent=tank?(S.you[10]>0?`${Math.ceil(S.you[10])} s`:`${S.you[11]} cargas`):'—';
+  $('vehHelp').textContent=tank ? (isTouch?'Tanque: usa los mandos HE/AP, APS y humo.':`${driver?keyLabel('swap')+' munición · ':''}${keyLabel('gadget')} APS · ${keyLabel('grenade')} humo`) : '';
+  const c=$('vehAz'), g=c.getContext('2d'), az=(((-viewYaw()*180/Math.PI)%360)+360)%360;
+  g.clearRect(0,0,c.width,c.height);g.fillStyle='#e6edf5';g.textAlign='center';g.font='14px monospace';
+  for(let i=Math.floor((az-48)/5)*5;i<az+48;i+=5){const x=c.width/2+(i-az)*6;g.fillRect(x,23,1,i%15===0?12:6);if(i%15===0)g.fillText(`${(i+360)%360}`,x,18);}
+  g.fillStyle='#6db3ff';g.fillRect(c.width/2-1,23,3,20);
+  const ty=v.type==='tank' ? ((-(S.myVeh?.yaw ?? v.cur?.yaw ?? 0)-(S.myVeh?.ty ?? v.cur?.ty ?? 0))*180/Math.PI+360)%360 : az;
+  g.fillText(`${Math.round(az)}° · T ${Math.round(ty)}°`,c.width/2,45);
+}
+
 // ------------------------------------------------------------------ bucle principal
-let lastT = nowS();
+let lastT = nowS(), fpsStart=lastT, fpsFrames=0;
 function frame() {
   requestAnimationFrame(frame);
   const t = nowS();
+  if (settings.showFps) { fpsFrames++; if(t-fpsStart>=1){$('fps').textContent=`${Math.round(fpsFrames/(t-fpsStart))} FPS`;fpsFrames=0;fpsStart=t;} } else {fpsFrames=0;fpsStart=t;}
   const dt = Math.min(0.05, t - lastT);
   lastT = t;
   let zoom = 1;
   if (S.alive) {
     if (consume('chat') && !isTouch) openChat();
+    if (consume('minimapZoom')) { settings.minimapZoom=settings.minimapZoom%3+1; void saveSettings(); }
     if (consume('use')) {
       if (S.vehicle) send({ t: 'exit' });
       else if (nearestEnterable()) send({ t: 'enter' });
     }
     if (consume('seat') && S.vehicle) send({ t: 'seat' });
+    const tank=S.vehicle && S.vehs.get(S.vehicle.id)?.type==='tank';
+    if(tank) {
+      if(S.vehicle.seat===0 && consume('swap')) send({t:'ammo',type:S.you[6]==='ap'?'he':'ap'});
+      if(consume('gadget')) send({t:'aps'});
+      if(consume('grenade')) send({t:'smoke'});
+    }
+    $('tbSwapLbl').textContent=tank&&S.vehicle.seat===0?'HE/AP':'ARMA';
+    $('tbGadget').firstElementChild.textContent=tank?'APS':'✚';
+    $('tbGren').firstElementChild.textContent=tank?'HUMO':'✹';
     if (S.myVeh) updateDriver(dt, t);
     else if (S.vehicle) updateGunner(dt, t);
     else zoom = updateFoot(dt, t);
@@ -1357,7 +1403,8 @@ function frame() {
   R.updateViewmodel(dt);
   updateHud(t, zoom);
   syncAdsButton();
-  R.renderFrame(S.alive && !S.vehicle);
+  // The deployment and entry screens are opaque; skip the 3D frame behind them.
+  if (S.joined && !H.deployOpen()) R.renderFrame(S.alive && !S.vehicle);
   endFrame();
 }
 function r3(v) { return Math.round(v * 1000) / 1000; }

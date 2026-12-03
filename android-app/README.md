@@ -1,4 +1,4 @@
-# Cliente Android de Easy Shooter
+# Cliente Android de WARPATH
 
 Cliente WebView para **https://sebastixpasdev.prod.page/**. La web proporciona el inicio de sesión, el menú y el juego; Android no almacena credenciales nativamente ni añade un puente JavaScript. Requiere conexión a Internet, Android 6.0 (API 23) o superior y una versión actualizada de Android System WebView/Chrome.
 

@@ -1,6 +1,6 @@
 'use strict';
 
-const SCHEME = 'easy-shooter';
+const SCHEME = 'warpath';
 const HOST = 'client';
 const ORIGIN = `${SCHEME}://${HOST}`;
 const SERVER_ORIGIN = 'https://sebastixpasdev.prod.page';
@@ -22,7 +22,7 @@ function isExternalUrl(value) {
   try {
     const url = new URL(value);
     return url.origin === 'https://github.com' && !url.username && !url.password &&
-      (url.pathname === '/Sebastixpas/Easy-Shooter' || url.pathname === '/Sebastixpas/Easy-Shooter/');
+      (url.pathname === '/Sebastixpas/WARPATH' || url.pathname === '/Sebastixpas/WARPATH/');
   } catch {
     return false;
   }

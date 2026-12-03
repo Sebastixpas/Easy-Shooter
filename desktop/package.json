@@ -1,8 +1,8 @@
 {
-  "name": "linea-de-fuego-desktop",
-  "version": "1.1.0",
+  "name": "warpath-desktop",
+  "version": "1.2.0",
   "private": true,
-  "description": "Cliente de escritorio de Easy-Shooter",
+  "description": "Cliente de escritorio de WARPATH · Total Dominion",
   "main": "main.cjs",
   "scripts": {
     "bundle": "node build-bundle.cjs",
@@ -18,8 +18,8 @@
     "electron-builder": "26.18.0"
   },
   "build": {
-    "appId": "com.sebastixpas.lineadefuego",
-    "productName": "Easy-Shooter",
+    "appId": "com.sebastixpas.warpath",
+    "productName": "WARPATH",
     "directories": {
       "output": "dist"
     },
@@ -39,23 +39,23 @@
       ],
       "icon": "icon.png",
       "category": "Game",
-      "artifactName": "Easy-Shooter-${version}-${arch}.${ext}",
+      "artifactName": "WARPATH-${version}-${arch}.${ext}",
       "syncDesktopName": true,
-      "executableName": "easy-shooter"
+      "executableName": "warpath"
     },
     "win": {
       "target": [
         "nsis"
       ],
       "icon": "icon.png",
-      "artifactName": "Easy-Shooter-Setup-${version}.${ext}"
+      "artifactName": "WARPATH-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     }
   },
-  "desktopName": "easy-shooter.desktop",
+  "desktopName": "warpath.desktop",
   "author": {
     "name": "Sebastixpas"
   }

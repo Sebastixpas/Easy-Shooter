@@ -1,11 +1,11 @@
-# Cómo contribuir a Easy-Shooter
+# Cómo contribuir a WARPATH
 
 ¡Gracias por querer mejorar el juego! Cualquiera puede ayudar.
 
 ## Empezar
 ```bash
-git clone https://github.com/Sebastixpas/Easy-Shooter.git
-cd Easy-Shooter
+git clone https://github.com/Sebastixpas/WARPATH.git
+cd WARPATH
 npm install
 npm start        # http://localhost:3000
 ```

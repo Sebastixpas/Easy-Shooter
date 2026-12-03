@@ -1,7 +1,7 @@
 // Interfaz: HUD, minimapa, marcador, menú de despliegue, pantalla de fin de ronda
 import { WEAPONS, CLASSES, SECONDARIES, SIGHTS, BARRELS, GRIPS, GADGETS, VEHICLES, weaponLabel } from '/shared/weapons.js';
 import { TEAMS } from '/shared/constants.js';
-import { unlockLevel, restrictLoadout, sightAllowed, xpForLevel } from '/shared/progression.js';
+import { unlockLevel, restrictLoadout, attachmentAllowed, sightAllowed, xpForLevel } from '/shared/progression.js';
 
 const $ = (id) => document.getElementById(id);
 export { $ };
@@ -31,7 +31,7 @@ export function setUnlocked(u) {
   if (!u) unlocked = null;
   else unlocked = {
     level: u.level || 1, weapons: new Set(u.weapons || []), sights: new Set(u.sights || []), barrels: new Set(u.barrels || []),
-    grips: new Set(u.grips || []), vehicles: new Set(u.vehicles || []),
+    mastery: u.mastery || {}, grips: new Set(u.grips || []), vehicles: new Set(u.vehicles || []),
   };
   normalizeSel();
   if (deployCtx) renderDeploy();
@@ -387,17 +387,19 @@ export function drawMarkers(items) {
 }
 
 // ------------------------------------------------------------------ minimapa
-export function drawMinimap(me, yaw, flags, flagDefs, mates, enemies, vehicles, beacon) {
+export function drawMinimap(me, yaw, flags, flagDefs, mates, enemies, vehicles, beacon, settings, mark) {
+  const angle = settings.minimapRotate ? yaw : 0;
   const c = $('minimap');
   const g = c.getContext('2d');
   const W = c.width, R = W / 2;
-  const s = R / 95; // px por metro
+  const s = R / [0,145,95,55][settings.minimapZoom];
+  $('mmZoomLbl').textContent = `ZOOM ${settings.minimapZoom}`;
+  $('mmModeLbl').textContent = settings.minimapRotate ? 'ROTA' : 'NORTE';
   g.clearRect(0, 0, W, W);
   g.save();
-  g.beginPath(); g.arc(R, R, R, 0, 6.3); g.clip();
-  g.fillStyle = '#20281c'; g.fillRect(0, 0, W, W);
+  g.fillStyle = '#101c28'; g.fillRect(0, 0, W, W);
   g.translate(R, R);
-  g.rotate(yaw);
+  g.rotate(angle);
   if (staticMap) g.drawImage(staticMap, -(me.x + mapHalf) * s, -(me.z + mapHalf) * s, 2 * mapHalf * s, 2 * mapHalf * s);
   // vehículos
   for (const v of vehicles) {
@@ -409,25 +411,26 @@ export function drawMinimap(me, yaw, flags, flagDefs, mates, enemies, vehicles, 
     g.fillRect(-Wd / 2 * s * 1.3, -L / 2 * s * 1.3, Wd * s * 1.3, L * s * 1.3);
     g.restore();
   }
-  for (const m of mates) { g.fillStyle = '#4f8ff7'; dot(g, (m.x - me.x) * s, (m.z - me.z) * s, 3.2); }
+  for (const m of mates) { g.fillStyle = m.squad ? '#61edbc' : '#4f8ff7'; dot(g, (m.x - me.x) * s, (m.z - me.z) * s, 3.2); }
   for (const e of enemies) { g.fillStyle = '#ff4040'; dot(g, (e.x - me.x) * s, (e.z - me.z) * s, 3.2); }
+  if (mark) {g.fillStyle='#61edbc';g.fillRect((mark.x-me.x)*s-4,(mark.z-me.z)*s-4,8,8);}
   if (beacon) { g.fillStyle = '#9ff'; dot(g, (beacon.x - me.x) * s, (beacon.z - me.z) * s, 3); }
   g.restore();
   // banderas (letras sin rotar)
   flagDefs.forEach((f, i) => {
     const dx = f.x - me.x, dz = f.z - me.z;
-    let sx = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * s, sy = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * s;
-    const d = Math.hypot(sx, sy);
+    let sx = (dx * Math.cos(angle) - dz * Math.sin(angle)) * s, sy = (dx * Math.sin(angle) + dz * Math.cos(angle)) * s;
+    const d = Math.max(Math.abs(sx),Math.abs(sy));
     if (d > R - 10) { sx *= (R - 10) / d; sy *= (R - 10) / d; }
     const owner = flags[i] ? flags[i][0] : -1;
     g.fillStyle = owner === 0 ? '#4f8ff7' : owner === 1 ? '#f05252' : '#ddd';
-    g.beginPath(); g.arc(R + sx, R + sy, 8, 0, 6.3); g.fill();
+    g.fillRect(R+sx-8,R+sy-8,16,16);
     g.fillStyle = '#000'; g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(f.id, R + sx, R + sy + 1);
   });
   // yo
-  g.fillStyle = '#f5a524';
-  g.beginPath(); g.moveTo(R, R - 7); g.lineTo(R - 5, R + 5); g.lineTo(R + 5, R + 5); g.closePath(); g.fill();
+  g.save();g.translate(R,R);g.rotate(angle-yaw);g.fillStyle='#e6edf5';
+  g.beginPath();g.moveTo(0,-7);g.lineTo(-5,5);g.lineTo(5,5);g.closePath();g.fill();g.restore();
 }
 function dot(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fill(); }
 
@@ -481,20 +484,13 @@ export function currentLoadout() {
   return { cls: sel.cls, pri: c.pri, sec: sel.sec, sight: c.sight, barrel: c.barrel, grip: c.grip, sp: sel.sp };
 }
 const lockedW = (id) => !!unlocked && !unlocked.weapons.has(id);
-const lockedA = (kind, id) => !!unlocked && !unlocked[kind === 'sight' ? 'sights' : kind === 'barrel' ? 'barrels' : 'grips'].has(id);
+const lockedA = (kind, id) => !!unlocked && !attachmentAllowed(unlocked, classSel(sel.cls).pri, kind, id);
 const lockedS = (wid, id) => !!unlocked && !sightAllowed(unlocked, wid, id);
 const lockTag = (kind, id) => `Nivel ${unlockLevel(kind, id)}`;
 
 function renderAccount() {
-  const head = document.querySelector('#deploy .dHead');
-  if (!head) return;
-  let el = $('x-account');
-  if (!account) { if (el) el.remove(); return; }
-  if (!el) {
-    el = document.createElement('div'); el.id = 'x-account'; el.className = 'x-account';
-    el.style.cssText = 'display:flex;align-items:center;gap:10px;font-size:13px';
-    head.insertBefore(el, head.children[1] || null);
-  }
+  const el = $('dAccount');
+  if (!account) { el.replaceChildren(); return; }
   const need = account.xpToNext > 0 ? account.xpIntoLevel + account.xpToNext : 0;
   const pct = need ? Math.round(100 * account.xpIntoLevel / need) : 100;
   el.innerHTML = `<span class="x-badge">NIV ${account.level}</span>`
@@ -504,14 +500,62 @@ function renderAccount() {
 }
 
 let deployCtx = null;
+let deployZoom = 1;
+let mapTargets = [];
+$('dCustomize').onclick = () => { $('dLoadout').classList.remove('hidden'); $('dLoadClose').focus(); };
+$('dLoadClose').onclick = () => { $('dLoadout').classList.add('hidden'); $('dCustomize').focus(); };
+$('dZoom').onclick = () => { deployZoom = deployZoom === 1 ? 1.4 : 1; $('dZoom').textContent = `Zoom ×${deployZoom}`; renderDeployMap(); };
+$('dSpawnBtn').onclick = () => {
+  if (!deployCtx) return;
+  const selectable = spawnOptions().filter(o => o.ok);
+  selectSpawn(selectable[(selectable.findIndex(o => o.id === sel.sp) + 1) % selectable.length].id);
+};
+$('dSquadBtn').onclick = () => { $('dSquad').scrollIntoView({block:'nearest'}); $('squadList').querySelector('button')?.focus(); };
+$('deployMap').onclick = (e) => {
+  if (!deployCtx) return;
+  const c = $('deployMap'), r = c.getBoundingClientRect();
+  const x = (e.clientX - r.left) * c.width / r.width, y = (e.clientY - r.top) * c.height / r.height;
+  const pick = mapTargets.reduce((best, t) => { const d = Math.hypot(x-t.x,y-t.y); return d < best.d ? {...t,d} : best; }, {d: 28});
+  if (pick.id) selectSpawn(pick.id);
+  else if (e.shiftKey && deployCtx.squads.find(s => s.leader === deployCtx.id)) {
+    const size = c.width * deployZoom;
+    deployCtx.send({t:'squad_mark',x:(x-c.width/2)*2*mapHalf/size,z:(y-c.height/2)*2*mapHalf/size});
+  }
+};
+function selectSpawn(id) {
+  if (!spawnOptions().some(o => o.id === id && o.ok)) return;
+  sel.sp = id;
+  renderSpawns(); renderDeployMap();
+}
+export function refreshSquads(ctx) {
+  if (!deployCtx) return;
+  deployCtx = {...deployCtx, ...ctx};
+  const list = $('squadList');
+  list.replaceChildren();
+  const mine = ctx.squads.find(s => s.m.includes(ctx.id));
+  const button = (label, msg, disabled = false) => {
+    const b=document.createElement('button'); b.type='button'; b.textContent=label; b.disabled=disabled;
+    b.onclick=()=>ctx.send(msg); list.append(b);
+  };
+  for (const group of ctx.squads) {
+    const label = `${group.name || 'Escuadrón ' + group.n} · ${group.m.length}/4`;
+    button(group === mine ? `${label} · tu escuadrón` : `Unirse: ${label}`, {t:'squad_join',sq:group.n}, group === mine || group.m.length >= 4);
+  }
+  if (mine) {
+    button('Salir del escuadrón', {t:'squad_leave'});
+    if (mine.leader === ctx.id) list.append('Mayús + clic en el mapa para marcar una posición.');
+  } else button('Crear escuadrón', {t:'squad_create'}, ctx.squads.length >= 8);
+  renderSpawns(); renderDeployMap();
+}
 export function openDeploy(ctx) {
   deployCtx = ctx;
   $('deploy').classList.remove('hidden');
   $('dTeam').innerHTML = `· <span class="c${ctx.team}">${TEAMS[ctx.team].name}</span>`;
   renderAccount();
   renderDeploy();
+  refreshSquads(ctx);
 }
-export function closeDeploy() { $('deploy').classList.add('hidden'); deployCtx = null; }
+export function closeDeploy() { $('deploy').classList.add('hidden'); $('dLoadout').classList.add('hidden'); deployCtx = null; }
 export function deployOpen() { return !!deployCtx; }
 export function refreshDeploy(ctx) { if (deployCtx) { deployCtx = { ...deployCtx, ...ctx }; renderSpawns(); renderDeployMap(); } }
 
@@ -529,9 +573,10 @@ function renderDeploy() {
   const cl = $('classList');
   cl.innerHTML = '';
   for (const [id, c] of Object.entries(CLASSES)) {
-    const d = document.createElement('div');
-    d.className = 'opt' + (sel.cls === id ? ' sel' : '');
-    d.innerHTML = `<span class="ic">${c.icon}</span><div><div class="nm">${c.name}</div><div class="ty">${GADGETS[c.gadget].name}</div></div>`;
+    const d = document.createElement('button');
+    d.type = 'button'; d.setAttribute('role','tab'); d.setAttribute('aria-selected', String(sel.cls === id));
+    d.className = 'cTab' + (sel.cls === id ? ' sel' : '');
+    d.innerHTML = `<span class="ic">${c.icon}</span><div><div class="nm">${c.name}</div><div class="tm">${GADGETS[c.gadget].name}</div></div>`;
     d.onclick = () => { sel.cls = id; save(); renderDeploy(); };
     cl.appendChild(d);
   }
@@ -545,6 +590,7 @@ function renderDeploy() {
       lk, () => { cs.pri = wid; if (!W.sights.includes(cs.sight) || lockedS(wid, cs.sight)) cs.sight = W.sights.find((s) => !lockedS(wid, s)) || W.sights[0]; save(); renderDeploy(); }));
   }
   const W = WEAPONS[cs.pri];
+  $('dKit').textContent = `${W.name} · ${WEAPONS[sel.sec].name} · ${GADGETS[CLASSES[sel.cls].gadget].name}`;
   const dmg = (W.dmg * (W.pellets || 1)) / 100;
   $('statBox').innerHTML = stat('Daño', dmg) + stat('Cadencia', W.rpm / 900) + stat('Alcance', W.r1 / 220) + stat('Control', 1 - W.recoil / 4) + stat('Movilidad', (W.speed - 0.85) / 0.25);
   const ab = $('attachBox'); ab.innerHTML = '';
@@ -591,6 +637,8 @@ function spawnOptions() {
       opts.push({ id: f.id, name: `Bandera ${f.id}`, ok: owner === ctx.team });
     });
   }
+  const group = ctx.squads.find(s => s.m.includes(ctx.id));
+  for (const ally of ctx.allies) if (group?.m.includes(ally.id)) opts.push({id:`sq:${ally.id}`,name:`Escuadrón · ${ally.name}`,ok:true,x:ally.x,z:ally.z});
   if (ctx.beacon) opts.push({ id: 'beacon', name: 'Baliza de despliegue', ok: true });
   for (const v of ctx.vehicles) {
     if (v.team !== ctx.team || v.destroyed) continue;
@@ -603,45 +651,48 @@ function renderSpawns() {
   if (!deployCtx) return;
   const opts = spawnOptions();
   if (!opts.find((o) => o.id === sel.sp && o.ok)) sel.sp = 'base';
-  const box = $('spawnList'); box.innerHTML = '';
+  const selected = opts.find(o => o.id === sel.sp);
+  $('dSpawnBtn').textContent = `Punto: ${selected?.name || 'Base'}`;
+  $('dBando').textContent = `${TEAMS[deployCtx.team].name} · ${deployCtx.tickets.join(' / ')} tickets`;
+  const box = $('spawnList');
+  const signature = JSON.stringify(opts.map(({id,name,ok}) => [id,name,ok,id===sel.sp]));
+  if (box.dataset.signature === signature) return;
+  box.dataset.signature = signature; box.replaceChildren();
   for (const o of opts) {
-    const d = document.createElement('div');
-    d.className = 'opt' + (o.id === sel.sp ? ' sel' : '') + (o.ok ? '' : ' dis');
-    d.innerHTML = `<div class="nm">${o.name}</div>`;
-    d.onclick = () => { sel.sp = o.id; renderSpawns(); renderDeployMap(); };
-    box.appendChild(d);
+    const d=document.createElement('button'); d.type='button'; d.textContent=o.name;
+    d.className='opt'+(o.id===sel.sp?' sel':''); d.disabled=!o.ok;
+    d.setAttribute('aria-pressed', String(o.id===sel.sp)); d.onclick=()=>selectSpawn(o.id); box.append(d);
   }
 }
 function renderDeployMap() {
   if (!deployCtx || !staticMap) return;
-  const c = $('deployMap'); const g = c.getContext('2d');
-  const k = c.width / 400, mk = 200 / mapHalf;
-  g.drawImage(staticMap, 0, 0, c.width, c.height);
-  const P = (x, z) => [(x * mk + 200) * k, (z * mk + 200) * k];
-  if (info.hasFlags) deployCtx.flagDefs.forEach((f, i) => {
-    const owner = deployCtx.flags[i] ? deployCtx.flags[i][0] : -1;
-    const [x, y] = P(f.x, f.z);
-    g.fillStyle = owner === 0 ? '#4f8ff7' : owner === 1 ? '#f05252' : '#ddd';
-    g.beginPath(); g.arc(x, y, 11, 0, 6.3); g.fill();
-    if (sel.sp === f.id) { g.strokeStyle = '#f5a524'; g.lineWidth = 3; g.stroke(); }
-    g.fillStyle = '#000'; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(f.id, x, y + 1);
-  });
-  deployCtx.bases.forEach((b, t) => {
-    const [x, y] = P(b.x, b.z);
-    g.fillStyle = t === 0 ? '#4f8ff7' : '#f05252';
-    g.fillRect(x - 7, y - 7, 14, 14);
-    if (sel.sp === 'base' && t === deployCtx.team) { g.strokeStyle = '#f5a524'; g.lineWidth = 3; g.strokeRect(x - 9, y - 9, 18, 18); }
-  });
-  if (deployCtx.beacon) { const [x, y] = P(deployCtx.beacon.x, deployCtx.beacon.z); g.fillStyle = '#9ff'; g.beginPath(); g.arc(x, y, 5, 0, 6.3); g.fill(); }
-  for (const v of deployCtx.vehicles) {
-    if (v.team !== deployCtx.team || v.destroyed) continue;
-    const [x, y] = P(v.x, v.z);
-    g.fillStyle = '#fff'; g.fillRect(x - 3, y - 3, 6, 6);
-    if (sel.sp === 'v:' + v.id) { g.strokeStyle = '#f5a524'; g.lineWidth = 2; g.strokeRect(x - 6, y - 6, 12, 12); }
+  if (!$('dMapLegend').childElementCount) $('dMapLegend').innerHTML='<span><i style="background:#6db3ff"></i>Aliado</span><span><i style="background:#61edbc"></i>Escuadrón</span><span><i style="background:#ff6969"></i>Rival</span>';
+  const c=$('deployMap'), g=c.getContext('2d'), size=c.width*deployZoom, center=c.width/2;
+  g.drawImage(staticMap,center-size/2,center-size/2,size,size);
+  g.fillStyle='rgba(7,17,30,.25)'; g.fillRect(0,0,c.width,c.height);
+  g.strokeStyle='#7db9ef33'; g.lineWidth=1;
+  for(let i=1;i<8;i++){const n=i*c.width/8;g.beginPath();g.moveTo(n,0);g.lineTo(n,c.height);g.moveTo(0,n);g.lineTo(c.width,n);g.stroke();}
+  const P=(x,z)=>[center+x*size/(2*mapHalf),center+z*size/(2*mapHalf)];
+  const group=deployCtx.squads.find(s=>s.m.includes(deployCtx.id));
+  const allowed=new Set(spawnOptions().filter(o=>o.ok).map(o=>o.id));
+  mapTargets=[];
+  function badge(x,z,label,color,id) {
+    const [px,py]=P(x,z);
+    if (id && allowed.has(id)) mapTargets.push({x:px,y:py,id});
+    g.fillStyle='#07111de8';g.fillRect(px-13,py-13,26,26);
+    g.strokeStyle=id===sel.sp?'#fff':color;g.lineWidth=id===sel.sp?3:1.5;g.strokeRect(px-13,py-13,26,26);
+    g.fillStyle=color;g.font='bold 14px monospace';g.textAlign='center';g.textBaseline='middle';g.fillText(label,px,py);
   }
+  for (const a of deployCtx.allies) { const [x,y]=P(a.x,a.z);g.fillStyle=group?.m.includes(a.id)?'#61edbc':'#68bdff';g.fillRect(x-3,y-3,6,6); if(group?.m.includes(a.id)) mapTargets.push({x,y,id:`sq:${a.id}`}); }
+  if(info.hasFlags) deployCtx.flagDefs.forEach((f,i)=>{const owner=deployCtx.flags[i]?.[0];badge(f.x,f.z,f.id,owner===deployCtx.team?'#6db3ff':owner>=0?'#ff6969':'#e6edf5',f.id);});
+  deployCtx.bases.forEach((b,t)=>badge(b.x,b.z,t===deployCtx.team?'BQ':'EN',t===deployCtx.team?'#6db3ff':'#ff6969',t===deployCtx.team?'base':null));
+  if(deployCtx.beacon) badge(deployCtx.beacon.x,deployCtx.beacon.z,'B','#79e7ff','beacon');
+  for(const v of deployCtx.vehicles) if(v.team===deployCtx.team&&!v.destroyed) badge(v.x,v.z,'V','#a8d5ff',`v:${v.id}`);
+  if(deployCtx.mark) badge(deployCtx.mark.x,deployCtx.mark.z,'!','#61edbc');
 }
 export function setDeployButton(secondsLeft, roundOver) {
   const b = $('deployBtn');
+  $('dTimer').textContent = roundOver ? 'RONDA CERRADA' : secondsLeft > 0 ? `REAPARICIÓN · ${Math.ceil(secondsLeft)} S` : 'LISTO PARA DESPLEGAR';
   if (roundOver) { b.disabled = true; b.textContent = 'FIN DE RONDA'; return; }
   if (secondsLeft > 0) { b.disabled = true; b.textContent = `DESPLEGAR EN ${Math.ceil(secondsLeft)}`; }
   else { b.disabled = false; b.textContent = 'DESPLEGAR'; }

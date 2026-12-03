@@ -14,7 +14,20 @@ const tracerMats = new Map();
 let tracerGeo = null, sphereGeo = null, ringGeo = null, projShellGeo = null;
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), E3 = new THREE.Euler(), M4 = new THREE.Matrix4(), SC = new THREE.Vector3(), COL = new THREE.Color();
 const rnd = (a, b) => a + Math.random() * (b - a);
-const caps = () => (quality === 'low' || isTouch ? { smoke: 220, glow: 160, debris: 40, tracers: 10 } : quality === 'high' ? { smoke: 900, glow: 600, debris: 140, tracers: 32 } : { smoke: 520, glow: 360, debris: 90, tracers: 22 });
+// Niveles de partículas (topes de cada pool). 'low' = antiguo tope de calidad baja/táctil; 'med' y 'high' = antiguos de media/alta.
+const CAPS = {
+  low: { smoke: 220, glow: 160, debris: 40, tracers: 10 },
+  med: { smoke: 520, glow: 360, debris: 90, tracers: 22 },
+  high: { smoke: 900, glow: 600, debris: 140, tracers: 32 },
+};
+let particles = null;   // elección explícita ('low'|'med'|'high') de settings.particles; null = derivar de la calidad
+// Nivel efectivo. Sin elección: low si calidad baja o táctil (como siempre). En táctil nunca se supera 'med' (CPU/GPU móvil).
+const level = () => {
+  const l = particles ?? (quality === 'low' || isTouch ? 'low' : quality === 'high' ? 'high' : 'med');
+  return isTouch && l === 'high' ? 'med' : l;
+};
+const caps = () => CAPS[level()];
+const lite = () => level() === 'low' || isTouch;   // menos chispas/escombros por evento
 
 // ------------------------------------------------------------------ sistema de partículas (Points)
 const VERT = `attribute float aSize; attribute vec4 aColor; uniform float uScale; varying vec4 vC;
@@ -43,7 +56,7 @@ class PSys {
     this.pts.frustumCulled = false; this.pts.renderOrder = additive ? 7 : 6;
     scene.add(this.pts);
   }
-  setMax(m) { this.max = Math.min(m, this.pos.length / 3); if (this.n > this.max) this.n = this.max; }
+  setMax(m) { this.max = Math.min(m, this.pos.length / 3); if (this.n > this.max) { this.n = this.max; this.geo.setDrawRange(0, this.n); } }
   add(x, y, z, vx, vy, vz, life, s0, s1, hex, a, grav = 0, drag = 0) {
     if (this.n >= this.max) return;
     const i = this.n++, k = i * 3, c = i * 4;
@@ -75,7 +88,8 @@ class PSys {
     if (from === to) return;
     for (let j = 0; j < 3; j++) { this.pos[to * 3 + j] = this.pos[from * 3 + j]; this.vel[to * 3 + j] = this.vel[from * 3 + j]; }
     for (let j = 0; j < 4; j++) this.col[to * 4 + j] = this.col[from * 4 + j];
-    for (const a of ['size', 'age', 'life', 's0', 's1', 'a0', 'grav', 'drag']) this[a][to] = this[a][from];
+    this.size[to] = this.size[from]; this.age[to] = this.age[from]; this.life[to] = this.life[from]; this.s0[to] = this.s0[from];
+    this.s1[to] = this.s1[from]; this.a0[to] = this.a0[from]; this.grav[to] = this.grav[from]; this.drag[to] = this.drag[from];
   }
   clear() { this.n = 0; this.geo.setDrawRange(0, 0); }
   dispose() { scene.remove(this.pts); this.geo.dispose(); this.mat.dispose(); }
@@ -83,15 +97,22 @@ class PSys {
 
 // ------------------------------------------------------------------ escombros y casquillos
 class Debris {
-  constructor(max) {
-    this.max = max;
-    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), max);
+  constructor(alloc, max) {
+    this.alloc = alloc; this.max = max;
+    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), alloc);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false; this.mesh.castShadow = false;
     this.items = [];
-    for (let i = 0; i < max; i++) { this.items.push({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, sx: 1, sy: 1, sz: 1, t: 0, life: 0, bounce: 0.35 }); this.mesh.setMatrixAt(i, M4.makeScale(0, 0, 0)); this.mesh.setColorAt(i, COL.setHex(0xffffff)); }
+    for (let i = 0; i < alloc; i++) { this.items.push({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, sx: 1, sy: 1, sz: 1, t: 0, life: 0, bounce: 0.35 }); this.mesh.setMatrixAt(i, M4.makeScale(0, 0, 0)); this.mesh.setColorAt(i, COL.setHex(0xffffff)); }
     scene.add(this.mesh);
     this.head = 0;
+    this.mesh.count = max;
+  }
+  setMax(m) {
+    m = Math.min(m, this.alloc);
+    if (m < this.max) for (let i = m; i < this.max; i++) { this.items[i].on = false; this.mesh.setMatrixAt(i, M4.makeScale(0, 0, 0)); }
+    this.max = m; this.mesh.count = m; if (this.head >= m) this.head = 0;
+    this.mesh.instanceMatrix.needsUpdate = true;
   }
   add(x, y, z, vx, vy, vz, sx, sy, sz, hex, life = 1.4, bounce = 0.35) {
     let it = null;
@@ -131,22 +152,25 @@ class Debris {
     if (any || this.dirty) this.mesh.instanceMatrix.needsUpdate = true;
     this.dirty = any;
   }
-  clear() { for (let i = 0; i < this.max; i++) { this.items[i].on = false; this.mesh.setMatrixAt(i, M4.makeScale(0, 0, 0)); } this.mesh.instanceMatrix.needsUpdate = true; }
+  clear() { for (let i = 0; i < this.alloc; i++) { this.items[i].on = false; this.mesh.setMatrixAt(i, M4.makeScale(0, 0, 0)); } this.mesh.instanceMatrix.needsUpdate = true; }
   dispose() { scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh.dispose(); }
 }
 
 // ------------------------------------------------------------------ init
-export function initEffects(q) {
+export function initEffects(q, settings) {
   disposeEffects();
   quality = q;
-  const c = caps();
-  pSmoke = new PSys(c.smoke, false);
-  pGlow = new PSys(c.glow, true);
-  debris = new Debris(c.debris);
+  if (settings && ['low', 'med', 'high'].includes(settings.particles)) particles = settings.particles;
+  const c = caps(), H = CAPS.high;
+  // Los buffers se reservan para el nivel 'high' y el nivel activo solo limita cuántos se usan: cambiar 'particles'
+  // en caliente no reasigna memoria ni recrea geometrías (applyGraphics).
+  pSmoke = new PSys(H.smoke, false); pSmoke.setMax(c.smoke);
+  pGlow = new PSys(H.glow, true); pGlow.setMax(c.glow);
+  debris = new Debris(H.debris, c.debris);
   tracerGeo = new THREE.BoxGeometry(0.04, 0.04, 1); tracerGeo.translate(0, 0, -0.5);
   sphereGeo = new THREE.IcosahedronGeometry(1, 1);
   ringGeo = new THREE.RingGeometry(0.8, 1, 32);
-  for (let i = 0; i < c.tracers; i++) {
+  for (let i = 0; i < H.tracers; i++) {
     const m = new THREE.Mesh(tracerGeo, tracerMat(0xffe0a0)); m.visible = false; m.frustumCulled = false; m.renderOrder = 8;
     scene.add(m); tracers.push({ m, on: false, o: [0, 0, 0], d: [0, 0, 1], len: 0, seg: 0, t: 0, speed: 0 });
   }
@@ -161,13 +185,37 @@ export function initEffects(q) {
   scorchGeo = new THREE.CircleGeometry(1, 20); scorchGeo.rotateX(-Math.PI / 2);
   scorchMat = new THREE.MeshBasicMaterial({ color: 0x0c0b0a, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(scorchGeo, scorchMat); m.visible = false; m.renderOrder = 2; scene.add(m); scorches.push(m); }
-  if (quality !== 'low' && !isTouch) {
+  tracerLimit = c.tracers;
+  syncLight();
+}
+let tracerLimit = 32;
+// La luz puntual de los fogonazos solo existe con partículas > 'low' y fuera de táctil (cambiar el número de luces
+// recompila los shaders una vez; por eso se hace solo al cambiar de nivel, no por evento).
+function syncLight() {
+  const want = level() !== 'low' && !isTouch;
+  if (want && !light) {
     light = new THREE.PointLight(0xffaa55, 0, 40, 2);
     light.userData = { t: 0, dur: 0.1, peak: 0 };
     scene.add(light);
-  }
+  } else if (!want && light) { scene.remove(light); light.dispose?.(); light = null; }
 }
-export function setEffectsQuality(q) { if (scene) initEffects(q); }
+export function setEffectsQuality(q) { if (scene) { quality = q; applyCaps(); } }
+function applyCaps() {
+  if (!pSmoke) return;
+  const c = caps();
+  pSmoke.setMax(c.smoke); pGlow.setMax(c.glow); debris.setMax(c.debris);
+  tracerLimit = c.tracers;
+  for (let i = tracerLimit; i < tracers.length; i++) { tracers[i].on = false; tracers[i].m.visible = false; }
+  syncLight();
+}
+// Aplica settings.particles ('low'|'med'|'high') EN CALIENTE. Reajusta los topes de los pools sin recrearlos.
+// Ignora valores inválidos. En táctil 'high' se limita a 'med'. Devuelve el nivel efectivo.
+export function applyGraphics(settings) {
+  if (settings && typeof settings === 'object' && ['low', 'med', 'high'].includes(settings.particles)) particles = settings.particles;
+  if (settings && typeof settings === 'object' && ['low', 'med', 'high'].includes(settings.quality)) quality = settings.quality;
+  applyCaps();
+  return level();
+}
 function tracerMat(color) {
   let m = tracerMats.get(color);
   if (!m) { m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }); tracerMats.set(color, m); }
@@ -219,9 +267,10 @@ export function tracer(o, e, color = 0xffe0a0) {
   const dx = e[0] - o[0], dy = e[1] - o[1], dz = e[2] - o[2];
   const len = Math.hypot(dx, dy, dz);
   if (len < 2) return;
-  let t = tracers.find((q) => !q.on);
-  if (!t) { t = tracers[0]; for (const q of tracers) if (q.t > t.t) t = q; }
-  t.on = true; t.o = [o[0], o[1], o[2]]; t.d = [dx / len, dy / len, dz / len]; t.len = len; t.seg = Math.min(len, 11 + Math.random() * 4);
+  let t = null;
+  for (let i = 0; i < tracerLimit; i++) if (!tracers[i].on) { t = tracers[i]; break; }
+  if (!t) { t = tracers[0]; for (let i = 1; i < tracerLimit; i++) if (tracers[i].t > t.t) t = tracers[i]; }
+  t.on = true; t.o[0] = o[0]; t.o[1] = o[1]; t.o[2] = o[2]; t.d[0] = dx / len; t.d[1] = dy / len; t.d[2] = dz / len; t.len = len; t.seg = Math.min(len, 11 + Math.random() * 4);
   t.t = 0; t.speed = 460 + Math.random() * 80;
   t.m.material = tracerMat(color); t.m.visible = true;
   t.m.position.set(o[0], o[1], o[2]);
@@ -262,7 +311,7 @@ export function impact(p, surface = 'dirt', dir = null, scale = 1) {
   // normal aproximada: contra la dirección del disparo
   const nx = dir ? -dir[0] : 0, ny = dir ? -dir[1] : 1, nz = dir ? -dir[2] : 0;
   const dust = DUST[surface] ?? DUST.dirt;
-  const n = quality === 'low' || isTouch ? 0.6 : 1;
+  const n = lite() ? 0.6 : 1;
   if (surface === 'flesh') {
     for (let i = 0; i < 3 * n + 1; i++) pSmoke.add(x, y, z, nx * 1.5 + rnd(-1.2, 1.2), rnd(-0.2, 1.4), nz * 1.5 + rnd(-1.2, 1.2), rnd(0.25, 0.5), 0.07, 0.2, 0xa51010, 0.75, 6, 1.5);
     for (let i = 0; i < 4 * n; i++) pSmoke.add(x, y, z, nx * 3 + rnd(-2, 2), rnd(0.5, 3), nz * 3 + rnd(-2, 2), rnd(0.3, 0.6), 0.05, 0.03, 0x701010, 0.9, 12, 0.5);
@@ -306,7 +355,7 @@ export function addFire(p, seconds = 20, scale = 1) {
 }
 function updateFires(dt) {
   const now = performance.now() / 1000;
-  const k = quality === 'low' || isTouch ? 0.5 : 1;
+  const k = lite() ? 0.5 : 1;
   for (let i = fires.length - 1; i >= 0; i--) {
     const f = fires[i];
     if (now > f.until) { fires.splice(i, 1); continue; }
@@ -333,7 +382,7 @@ export function scorch(p, radius = 3) {
 export function explosion(p, big = 1) {
   if (!pSmoke) return;
   const [x, y, z] = p;
-  const k = quality === 'low' || isTouch ? 0.55 : 1;
+  const k = lite() ? 0.55 : 1;
   const fb = fireballs.find((f) => !f.on) || fireballs[0];
   fb.on = true; fb.t = 0; fb.life = 0.5 + big * 0.12; fb.size = 3.2 * big; fb.m.position.set(x, y, z); fb.m.visible = true;
   // núcleo + chispas

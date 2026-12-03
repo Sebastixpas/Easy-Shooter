@@ -1,4 +1,4 @@
-"""Utilidades compartidas para modelar personajes y armas de EASY-SHOOTER con bmesh.
+"""Utilidades compartidas para modelar personajes y armas de WARPATH con bmesh.
 
 Se usa SOLO dentro de Blender (`blender -b -P tools/blender/soldier.py`).
 

@@ -9,7 +9,7 @@ export async function mount(root, { navigate, signal }) {
   root.innerHTML = `
   <section class="auth" aria-labelledby="authH">
     <div class="auth-hero">
-      <a class="brand" href="/" title="Ir a la portada web"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="16" cy="16" r="4" fill="currentColor"/><path d="M16 0v8M16 24v8M0 16h8M24 16h8" stroke="currentColor" stroke-width="2.4"/></svg><span>EASY<b>-</b>SHOOTER</span></a>
+      <a href="/" title="Ir a la portada web"><img class="auth-logo" src="/assets/warpath-logo.webp" width="1200" height="788" alt="WARPATH · Total Dominion"></a>
       <h1 id="authH">Entra en el <span>campo de batalla</span></h1>
       <p>Tu cuenta guarda tu nivel, tus armas desbloqueadas y tus clases personalizadas en cualquier dispositivo.</p>
       <ul class="auth-feats">
@@ -34,7 +34,7 @@ export async function mount(root, { navigate, signal }) {
           <button class="btn btn-outline btn-block" type="submit" style="margin-top:12px">${icon('gamepad')}Continuar como invitado</button>
         </form>
       </div>
-      <div class="auth-foot"><a href="/">← Portada</a><a href="https://github.com/Sebastixpas/Easy-Shooter" target="_blank" rel="noopener">GitHub</a>
+      <div class="auth-foot"><a href="/">← Portada</a><a href="https://github.com/Sebastixpas/WARPATH" target="_blank" rel="noopener">GitHub</a>
         <button type="button" class="btn-link" data-install hidden>Instalar app</button></div>
     </div>
   </section>`;

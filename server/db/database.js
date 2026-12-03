@@ -140,6 +140,18 @@ CREATE UNIQUE INDEX idx_accounts_email ON accounts(email COLLATE NOCASE) WHERE e
       settings TEXT NOT NULL
     );`,
   },
+  {
+    version: 5,
+    sql: `CREATE TABLE vehicle_stats (
+      account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      vehicle_id TEXT NOT NULL,
+      kills      INTEGER NOT NULL DEFAULT 0,
+      seconds    INTEGER NOT NULL DEFAULT 0,
+      damage     INTEGER NOT NULL DEFAULT 0,
+      xp         INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (account_id, vehicle_id)
+    );`,
+  },
 ];
 
 export function currentVersion(db) {

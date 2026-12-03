@@ -11,7 +11,7 @@ const MIME = {
   '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav'
 };
 const HTML_PAGES = new Set(['/app/index.html', '/play.html', '/launcher/index.html']);
-const GET_API = /^\/api\/(?:health|servers|me|leaderboard|loadouts|catalog|unlocks|settings|players(?:\/[A-Za-z0-9_%-]+)?)$/;
+const GET_API = /^\/api\/(?:health|servers|me|leaderboard|loadouts|catalog|unlocks|settings|mastery|players(?:\/[A-Za-z0-9_%-]+)?)$/;
 const POST_API = /^\/api\/(?:register|login|logout)$/;
 const PUT_API = /^\/api\/(?:settings|loadouts\/[A-Za-z0-9_-]+)$/;
 const MAX_REQUEST_BODY = 8192;
@@ -28,7 +28,7 @@ function assetPath(root, pathname) {
   try { name = decodeURIComponent(normalized); } catch { return null; }
   if (!/^\/[A-Za-z0-9._ /-]+$/.test(name) || name.split('/').slice(1).some((s) => !s || s === '.' || s === '..')) return null;
   if (!HTML_PAGES.has(name) && (!MIME[path.extname(name)] || path.extname(name) === '.html' ||
-      !/^\/(?:app\/|launcher\/|js\/|lib\/|addons\/|shared\/|assets\/|style\.css$|desktop-config\.js$)/.test(name))) return null;
+      !/^\/(?:app\/|launcher\/|js\/|lib\/|addons\/|shared\/|assets\/|(?:style|warpath)\.css$|desktop-config\.js$)/.test(name))) return null;
   return path.join(root, name);
 }
 
@@ -90,7 +90,7 @@ function makeProtocolHandler({ root, isUnlocked, fetcher = fetch }) {
     const url = appUrl(request.url);
     if (!url) return jsonError(404, 'Ruta no encontrada');
     const launcher = url.pathname.startsWith('/launcher/');
-    if (!isUnlocked() && !launcher) return jsonError(403, 'Comprueba primero la versión del cliente.');
+    if (!isUnlocked() && !launcher && !['/assets/warpath-logo.webp','/assets/warpath-icon.webp','/warpath.css'].includes(url.pathname)) return jsonError(403, 'Comprueba primero la versión del cliente.');
     if (url.pathname.startsWith('/api/')) return proxyApi(request, url, fetcher);
     if (request.method !== 'GET') return jsonError(405, 'Método no permitido');
     const file = assetPath(root, url.pathname);

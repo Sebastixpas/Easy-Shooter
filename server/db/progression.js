@@ -6,7 +6,10 @@ import { WEAPONS, CLASSES, validLoadout } from '../../shared/weapons.js';
 import {
   MAX_LEVEL, levelFromXp, rankName, rankIndex, xpForLevel, matchXp, matchCredits,
   unlockedForLevel, unlocksBetween, loadoutProblems, restrictLoadout, unlocksAtLevel,
+  weaponMasteryLevel, weaponMasteryPoints, masteryNextAt, masteryRewardsFor, masteryItems,
+  vehicleMasteryLevel, vehicleNextAt, vehicleXp, MASTERY_MAX,
 } from '../../shared/progression.js';
+import { VEHICLES } from '../../shared/weapons.js';
 
 const LB = { xp: 'p.xp', kills: 'p.kills', score: 'p.score', wins: 'p.wins' };
 export const LOADOUT_FIELDS = ['pri', 'sec', 'sight', 'barrel', 'grip'];
@@ -50,12 +53,47 @@ export function getProfile(db, accountId) {
 // ───────────── Desbloqueos ─────────────
 // accountId null = invitado (kit inicial, o todo con GUEST_UNLOCK_ALL=1)
 // -> {level, weapons:Set, sights:Set, barrels:Set, grips:Set, vehicles:Set}
+// Incluye `mastery` {weaponId: nivel 1-10} (solo cuentas): sus accesorios se validan en shared/progression.js
 export function getUnlocked(db, accountId) {
   if (accountId == null) {
     return unlockedForLevel(process.env.GUEST_UNLOCK_ALL === '1' ? MAX_LEVEL : 1);
   }
   const row = db.prepare('SELECT level FROM profiles WHERE account_id = ?').get(accountId);
-  return unlockedForLevel(row ? row.level : 1);
+  const u = unlockedForLevel(row ? row.level : 1);
+  u.mastery = getMasteryLevels(db, accountId);
+  return u;
+}
+
+function getMasteryLevels(db, accountId) {
+  const out = {};
+  for (const r of db.prepare('SELECT weapon_id, kills, headshots FROM weapon_stats WHERE account_id = ?').all(accountId)) {
+    if (WEAPONS[r.weapon_id]) out[r.weapon_id] = weaponMasteryLevel(r);
+  }
+  return out;
+}
+
+// ───────────── Maestría ─────────────
+// -> { weapons: [{weaponId,name,kills,headshots,shots,hits,seconds,accuracy,points,level,maxLevel,nextAt,unlocks[]}], vehicles: [{vehicleId,name,kills,seconds,damage,xp,level,maxLevel,nextAt}] }
+export function getMastery(db, accountId) {
+  const rows = new Map(db.prepare('SELECT weapon_id, kills, headshots, shots, hits, seconds FROM weapon_stats WHERE account_id = ?').all(accountId).map((r) => [r.weapon_id, r]));
+  const weapons = [];
+  for (const [id, W] of Object.entries(WEAPONS)) {
+    const r = rows.get(id) || { kills: 0, headshots: 0, shots: 0, hits: 0, seconds: 0 };
+    const level = weaponMasteryLevel(r);
+    weapons.push({
+      weaponId: id, name: W.name, kills: r.kills, headshots: r.headshots, shots: r.shots, hits: r.hits, seconds: r.seconds,
+      accuracy: r.shots ? +(r.hits / r.shots).toFixed(3) : 0,
+      points: weaponMasteryPoints(r), level, maxLevel: MASTERY_MAX, nextAt: masteryNextAt(level),
+      unlocks: masteryRewardsFor(id).map((u) => ({ ...u, unlocked: level >= u.level })),
+    });
+  }
+  const vrows = new Map(db.prepare('SELECT vehicle_id, kills, seconds, damage, xp FROM vehicle_stats WHERE account_id = ?').all(accountId).map((r) => [r.vehicle_id, r]));
+  const vehicles = Object.entries(VEHICLES).map(([id, V]) => {
+    const r = vrows.get(id) || { kills: 0, seconds: 0, damage: 0, xp: 0 };
+    const level = vehicleMasteryLevel(r.xp);
+    return { vehicleId: id, name: V.name, kills: r.kills, seconds: r.seconds, damage: r.damage, xp: r.xp, level, maxLevel: MASTERY_MAX, nextAt: vehicleNextAt(level) };
+  });
+  return { weapons, vehicles };
 }
 
 // ───────────── Loadouts ─────────────
@@ -154,7 +192,32 @@ export function recordMatch(db, accountId, m = {}, now = Date.now()) {
     const upW = db.prepare(`INSERT INTO weapon_stats (account_id, weapon_id, kills, headshots, shots, hits, seconds) VALUES (?,?,?,?,?,?,?)
       ON CONFLICT(account_id, weapon_id) DO UPDATE SET kills = kills + excluded.kills, headshots = headshots + excluded.headshots,
       shots = shots + excluded.shots, hits = hits + excluded.hits, seconds = seconds + excluded.seconds`);
+    const masteryBefore = {};
+    for (const id of Object.keys(ws)) {
+      const b = db.prepare('SELECT kills, headshots FROM weapon_stats WHERE account_id = ? AND weapon_id = ?').get(accountId, id);
+      masteryBefore[id] = weaponMasteryLevel(b || {});
+    }
     for (const [id, w] of Object.entries(ws)) upW.run(accountId, id, w.kills, w.headshots, w.shots, w.hits, w.seconds);
+    const masteryUps = [];
+    for (const id of Object.keys(ws)) {
+      const a = db.prepare('SELECT kills, headshots FROM weapon_stats WHERE account_id = ? AND weapon_id = ?').get(accountId, id);
+      const lv = weaponMasteryLevel(a);
+      if (lv > masteryBefore[id]) {
+        masteryUps.push({ weaponId: id, name: WEAPONS[id].name, from: masteryBefore[id], to: lv,
+          unlocks: masteryRewardsFor(id).filter((r) => r.level > masteryBefore[id] && r.level <= lv) });
+      }
+    }
+
+    // estadísticas por vehículo (el XP de vehículo siempre se calcula aquí, nunca viene del cliente)
+    const upV = db.prepare(`INSERT INTO vehicle_stats (account_id, vehicle_id, kills, seconds, damage, xp) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(account_id, vehicle_id) DO UPDATE SET kills = kills + excluded.kills, seconds = seconds + excluded.seconds,
+      damage = damage + excluded.damage, xp = xp + excluded.xp`);
+    for (const [id, s] of Object.entries(m.vehicleStats || {})) {
+      if (!VEHICLES[id] || !s) continue;
+      const vs = { kills: int(s.kills, 1000), seconds: int(s.seconds, 6 * 3600), damage: int(s.damage, 1e6) };
+      if (!vs.kills && !vs.seconds && !vs.damage) continue;
+      upV.run(accountId, id, vs.kills, vs.seconds, vs.damage, vehicleXp(vs));
+    }
 
     // nuevos desbloqueos
     const newUnlocks = level > prevLevel ? unlocksBetween(prevLevel, level).map(({ kind, id, name }) => ({ kind, id, name })) : [];
@@ -163,7 +226,7 @@ export function recordMatch(db, accountId, m = {}, now = Date.now()) {
 
     return {
       xpGained, creditsGained, xp, level, prevLevel, levelUp: level > prevLevel, newUnlocks,
-      rank: rankName(level), credits: p.credits + creditsGained,
+      rank: rankName(level), credits: p.credits + creditsGained, masteryUps,
     };
   });
 }
@@ -222,6 +285,7 @@ export function bindStore(db) {
     getLoadouts: (id) => getLoadouts(db, id),
     saveLoadout: (id, classId, lo) => saveLoadout(db, id, classId, lo),
     recordMatch: (id, m) => recordMatch(db, id, m),
+    getMastery: (id) => getMastery(db, id),
     getLeaderboard: (by, limit) => getLeaderboard(db, by, limit),
   };
 }

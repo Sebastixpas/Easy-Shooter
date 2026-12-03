@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#0b0f14">
-<meta name="description" content="EASY-SHOOTER: shooter multijugador por equipos en el navegador.">
-<title>EASY-SHOOTER · Jugar</title>
+<meta name="theme-color" content="#070b11">
+<meta name="description" content="WARPATH · TOTAL DOMINION: shooter multijugador por equipos en el navegador.">
+<title>WARPATH · Jugar</title>
+<link rel="stylesheet" href="/warpath.css">
 <link rel="stylesheet" href="/style.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%23f5a524%22/%3E%3Ccircle cx=%228%22 cy=%228%22 r=%222.4%22 fill=%22%230b0f14%22/%3E%3C/svg%3E">
+<link rel="icon" type="image/webp" href="/assets/warpath-icon.webp">
 <script type="importmap">{ "imports": { "three": "/lib/three.module.js", "three/addons/": "/addons/" } }</script>
 </head>
 <body>
@@ -18,38 +19,61 @@
 
   <!-- HUD -->
   <div id="hud" class="hidden">
-    <div id="topbar">
-      <div class="tk t0"><span class="tn">EE.UU.</span><b id="tk0">300</b><div class="bar"><i id="tkb0"></i></div></div>
+    <div id="topbar" class="hs">
+      <div class="tk t0"><span class="tn" id="tn0">EE.UU.</span><b id="tk0">300</b><div class="bar"><i id="tkb0"></i></div></div>
       <div id="flagsHud"></div>
-      <div class="tk t1"><div class="bar"><i id="tkb1"></i></div><b id="tk1">300</b><span class="tn">RUSIA</span></div>
+      <div class="tk t1"><div class="bar"><i id="tkb1"></i></div><b id="tk1">300</b><span class="tn" id="tn1">RUSIA</span></div>
     </div>
-    <canvas id="minimap" width="170" height="170"></canvas>
-    <div id="killfeed"></div>
+    <div id="x-mapinfo" class="x-mapinfo hs"></div>
+    <div id="fps" class="hs hidden">-- FPS</div>
+    <div id="mmWrap" class="hs">
+      <canvas id="minimap" width="240" height="240"></canvas>
+      <div id="mmLbl"><span id="mmZoomLbl">ZOOM 2</span><span id="mmModeLbl">ROTA</span></div>
+    </div>
+    <div id="killfeed" class="hs"></div>
     <div id="crosshair"><i class="l"></i><i class="r"></i><i class="t"></i><i class="b"></i><b></b></div>
-    <div id="vcross" class="hidden"></div>
+    <canvas id="vcross" class="hidden" width="400" height="400"></canvas>
     <div id="barrelMark" class="hidden"></div>
     <div id="hitmarker"></div>
     <div id="dmgDirs"></div>
     <div id="dmgFlash"></div>
-    <div id="capture" class="hidden"><div id="capLabel"></div><div class="bar"><i id="capBar"></i></div></div>
+    <div id="capture" class="hidden hs"><div id="capLabel"></div><div class="bar"><i id="capBar"></i></div></div>
     <div id="notify"></div>
     <div id="prompt" class="hidden"></div>
-    <div id="health"><span class="lbl">SALUD</span><b id="hpNum">100</b><div class="bar"><i id="hpBar"></i></div></div>
-    <div id="ammo">
+    <div id="health" class="hs"><span class="lbl">SALUD</span><b id="hpNum">100</b><div class="bar"><i id="hpBar"></i></div></div>
+    <div id="ammo" class="hs">
       <div id="wName">AR-74</div>
       <div class="ammoNum"><b id="mag">30</b><span id="reserve">/150</span></div>
-      <div id="equip"><span id="gren">● 2</span><span id="gadgetInfo"></span></div>
+      <div id="equip"><span id="gren">■ 2</span><span id="gadgetInfo"></span></div>
       <div id="reloadHint" class="hidden">RECARGAR</div>
     </div>
+
+    <!-- HUD de vehículo (jeep / tanque) -->
     <div id="vehHud" class="hidden">
-      <div id="vehName">TANQUE</div>
-      <div class="bar"><i id="vehBar"></i></div>
-      <div id="vehSeat"></div>
-      <div id="cannon" class="hidden"><span>CAÑÓN</span><div class="bar"><i id="cannonBar"></i></div></div>
+      <div id="vehAzWrap" class="hs"><canvas id="vehAz" width="640" height="46"></canvas></div>
+      <div id="vehDmg" class="vp hs">
+        <div class="vpRow"><span id="vehName">TANQUE</span><span id="vehHpTxt">100%</span></div>
+        <div class="bar"><i id="vehBar"></i></div>
+        <div class="vpRow dim"><span class="lblS">DAÑO DEL VEHÍCULO</span><span id="vehSeat"></span></div>
+      </div>
+      <div id="vehSpeed" class="hs"><b id="vehSpd">0</b><span>KM/H</span></div>
+      <div id="vehWpn" class="vp hs">
+        <div class="vpRow"><span id="vehWpnName">CAÑÓN</span><span id="vehState" class="ready">LISTO</span></div>
+        <div class="vpAmmo"><span class="lblS" id="vehAmmoType">OBÚS</span><b id="vehAmmoNum">∞</b></div>
+        <div id="cannon" class="hidden"><div class="bar"><i id="cannonBar"></i></div></div>
+        <div class="vpGrid">
+          <span class="lblS">DISTANCIA</span><b id="vehRange">---</b>
+          <span class="lblS">ZOOM</span><b id="vehFov">×1.0</b>
+          <span class="lblS">PROT. ACTIVA</span><b id="vehProt" class="off">—</b>
+          <span class="lblS">HUMO</span><b id="vehSmoke">—</b>
+        </div>
+        <div id="vehHelp" class="lblS"></div>
+      </div>
     </div>
+
     <div id="scope" class="hidden"><div class="ret"></div></div>
     <div id="spawnProt" class="hidden">PROTECCIÓN DE APARICIÓN</div>
-    <div id="chatLog"></div>
+    <div id="chatLog" class="hs"></div>
   </div>
 
   <!-- Controles táctiles -->
@@ -68,15 +92,15 @@
     <div class="tb wide hidden" id="tbSeat" data-act="seat"><span>ASIENTO</span></div>
     <div class="tb mini" id="tbScore" data-act="score"><span>☰</span></div>
     <div class="tb mini" id="tbPause" data-act="pause"><span>❚❚</span></div>
+    <div class="tb mini" id="tbMap" data-act="minimapZoom"><span>⌕</span></div>
   </div>
 
   <div id="scoreboard" class="hidden"></div>
 
   <!-- Pantalla de inicio -->
   <div id="login" class="screen">
-    <div class="loginBox">
-      <div class="logo">EASY<span>-</span>SHOOTER</div>
-      <div class="tagline">EASY-SHOOTER</div>
+    <div class="loginBox wp-cut">
+      <img class="loginLogo" src="/assets/warpath-logo.webp" alt="WARPATH · TOTAL DOMINION" width="1200" height="788">
       <div class="sub">CONQUISTA · DOMINACIÓN · COMBATE POR EQUIPOS · 5 MAPAS · ONLINE</div>
       <div id="whoBox" class="whoBox hidden" role="status">
         <span id="whoAv" class="whoAv" aria-hidden="true">?</span>
@@ -95,42 +119,65 @@
       </div>
       <details class="controlsHelp">
         <summary>Controles</summary>
-        <div><b>PC:</b> WASD mover · Ratón apuntar · Clic izq. disparar · Clic der. mirilla · Shift correr · C agacharse · Espacio saltar · R recargar · Q / 1 / 2 cambiar arma · F equipo de clase · G granada · E subir/bajar vehículo · X cambiar asiento · Tab marcador · Enter chat</div>
+        <div><b>PC:</b> WASD mover · Ratón apuntar · Clic izq. disparar · Clic der. mirilla · Shift correr · C agacharse · Espacio saltar · R recargar · Q / 1 / 2 cambiar arma · F equipo de clase · G granada · E subir/bajar vehículo · X cambiar asiento · Tab marcador · Enter chat · M zoom del minimapa. Todas las teclas se reasignan en Ajustes › Controles.</div>
         <div><b>Móvil:</b> joystick izquierdo para moverte (empuja al máximo para correr), desliza a la derecha para mirar, botones a la derecha. Pon el celular en horizontal.</div>
       </details>
     </div>
   </div>
 
-  <!-- Menú de despliegue -->
+  <!-- Pantalla de despliegue -->
   <div id="deploy" class="screen hidden">
     <div class="dHead">
-      <div class="dTitle">DESPLIEGUE <span id="dTeam"></span></div>
+      <div class="dBrand">
+        <img class="dLogo" src="/assets/warpath-icon.webp" alt="" width="40" height="40">
+        <div><div class="dTitle">DESPLIEGUE <span id="dTeam"></span></div><div id="deployInfo"></div></div>
+      </div>
+      <div id="classList" role="tablist" aria-label="Clase"></div>
       <div class="dHeadBtns"><button id="teamBtn" class="ghost">Cambiar equipo</button><button id="settingsBtn" class="ghost">Ajustes</button></div>
     </div>
-    <div class="dBody">
-      <div class="dCol">
-        <div class="dLabel">CLASE</div>
-        <div id="classList"></div>
-        <div id="classDesc"></div>
+    <div class="dMain">
+      <div class="dMapWrap">
+        <div class="dMapBox">
+          <canvas id="deployMap" width="720" height="720" aria-label="Mapa de despliegue: elige un punto de aparición"></canvas>
+          <div id="dMapLegend"></div>
+          <div id="dMapHint">CLIC EN EL MAPA PARA ELEGIR PUNTO</div>
+        </div>
       </div>
-      <div class="dCol wideCol">
-        <div class="dLabel">ARMA PRINCIPAL</div>
-        <div id="priList"></div>
-        <div id="statBox"></div>
-        <div class="dLabel">ACCESORIOS</div>
-        <div id="attachBox"></div>
-        <div class="dLabel">ARMA SECUNDARIA</div>
-        <div id="secList"></div>
-      </div>
-      <div class="dCol">
-        <div class="dLabel">PUNTO DE APARICIÓN</div>
-        <canvas id="deployMap" width="260" height="260"></canvas>
-        <div id="spawnList"></div>
-      </div>
+      <aside id="dSide">
+        <section id="dBando"></section>
+        <section id="dAccount"></section>
+        <section id="dKitSec"><h4>EQUIPO SELECCIONADO</h4><div id="dKit"></div></section>
+        <section><h4>PUNTO DE APARICIÓN</h4><div id="spawnList"></div></section>
+        <section id="dSquad"><h4>ESCUADRÓN</h4><div id="squadList"></div></section>
+      </aside>
     </div>
     <div class="dFoot">
-      <div id="deployInfo"></div>
+      <button id="dCustomize" type="button">Personalizar</button>
+      <button id="dSquadBtn" type="button">Escuadrón</button>
+      <button id="dZoom" type="button">Zoom ×1</button>
+      <button id="dSpawnBtn" type="button">Punto: Base</button>
+      <div class="grow"></div>
+      <div id="dTimer"></div>
       <button id="deployBtn" class="big">DESPLEGAR</button>
+    </div>
+    <div id="dLoadout" class="hidden">
+      <div class="dLoadBox wp-cut">
+        <div class="dLoadHead"><div class="pTitle" id="dLoadTitle">PERSONALIZAR</div><button id="dLoadClose" type="button">Listo</button></div>
+        <div id="classDesc"></div>
+        <div class="dLoadCols">
+          <div class="dLoadCol">
+            <div class="dLabel">ARMA PRINCIPAL</div>
+            <div id="priList"></div>
+            <div id="statBox"></div>
+          </div>
+          <div class="dLoadCol">
+            <div class="dLabel">ACCESORIOS</div>
+            <div id="attachBox"></div>
+            <div class="dLabel">ARMA SECUNDARIA</div>
+            <div id="secList"></div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -140,7 +187,7 @@
   </div>
 
   <div id="pause" class="screen hidden">
-    <div class="panel">
+    <div class="panel wp-cut">
       <div class="pTitle">PAUSA</div>
       <button id="resumeBtn" class="big">CONTINUAR</button>
       <button id="redeployBtn">Reaparecer / cambiar clase</button>
@@ -150,26 +197,58 @@
   </div>
 
   <div id="settings" class="screen hidden">
-    <div class="panel">
+    <div class="panel setPanel wp-cut">
       <div class="pTitle">AJUSTES</div>
-      <label>Sensibilidad <input type="range" id="sSens" min="0.2" max="3" step="0.05"><span id="sSensV"></span></label>
-      <label>Campo de visión <input type="range" id="sFov" min="60" max="100" step="1"><span id="sFovV"></span></label>
-      <label>Volumen <input type="range" id="sVol" min="0" max="1" step="0.05"><span id="sVolV"></span></label>
-      <label>Efectos de sonido <input type="range" id="sSfx" min="0" max="1" step="0.05"><span id="sSfxV"></span></label>
-      <label>Ambiente <input type="range" id="sAmb" min="0" max="1" step="0.05"><span id="sAmbV"></span></label>
-      <label>Música (menú / fin de ronda) <input type="range" id="sMusic" min="0" max="1" step="0.05"><span id="sMusicV"></span></label>
-      <label>Calidad gráfica
-        <select id="sQual"><option value="low">Baja (móvil)</option><option value="med">Media</option><option value="high">Alta</option></select>
-      </label>
-      <label class="chk"><input type="checkbox" id="sInvert"> Invertir eje vertical</label>
-      <label class="chk"><input type="checkbox" id="sAdsToggle"> Mirilla en modo alternar (PC)</label>
-      <button id="settingsClose" class="big">LISTO</button>
+      <div id="setTabs" role="tablist">
+        <button type="button" role="tab" data-tab="game" class="sel">Juego</button>
+        <button type="button" role="tab" data-tab="gfx">Gráficos</button>
+        <button type="button" role="tab" data-tab="snd">Audio</button>
+        <button type="button" role="tab" data-tab="keys">Controles</button>
+      </div>
+      <div id="setBody">
+        <div class="setPane" data-pane="game">
+          <label class="row"><span class="rl">Sensibilidad</span><input type="range" id="sSens" min="0.2" max="3" step="0.05"><span class="rv" id="sSensV"></span></label>
+          <label class="row"><span class="rl">Campo de visión</span><input type="range" id="sFov" min="60" max="100" step="1"><span class="rv" id="sFovV"></span></label>
+          <label class="row"><span class="rl">Tamaño del HUD</span><input type="range" id="sHud" min="0.8" max="1.3" step="0.05"><span class="rv" id="sHudV"></span></label>
+          <label class="row chk"><input type="checkbox" id="sInvert"><span class="rl">Invertir eje vertical</span></label>
+          <label class="row chk"><input type="checkbox" id="sAdsToggle"><span class="rl">Mirilla en modo alternar (PC)</span></label>
+          <label class="row chk"><input type="checkbox" id="sMmRot"><span class="rl">Minimapa rota con la vista (apagado = norte fijo)</span></label>
+          <label class="row"><span class="rl">Zoom del minimapa</span>
+            <select id="sMmZoom"><option value="1">1 · lejos</option><option value="2">2 · medio</option><option value="3">3 · cerca</option></select></label>
+          <label class="row chk"><input type="checkbox" id="sFps"><span class="rl">Mostrar FPS</span></label>
+        </div>
+        <div class="setPane hidden" data-pane="gfx">
+          <label class="row"><span class="rl">Calidad gráfica</span>
+            <select id="sQual"><option value="low">Baja (móvil)</option><option value="med">Media</option><option value="high">Alta</option></select></label>
+          <label class="row"><span class="rl">Sombras</span>
+            <select id="sShadow"><option value="off">Desactivadas</option><option value="low">Bajas</option><option value="high">Altas</option></select></label>
+          <label class="row"><span class="rl">Escala de render</span><input type="range" id="sScale" min="0.5" max="1.5" step="0.05"><span class="rv" id="sScaleV"></span></label>
+          <label class="row chk"><input type="checkbox" id="sAA"><span class="rl">Suavizado de bordes (AA)</span></label>
+          <label class="row"><span class="rl">Partículas</span>
+            <select id="sPart"><option value="low">Pocas</option><option value="med">Medias</option><option value="high">Muchas</option></select></label>
+          <label class="row"><span class="rl">Distancia de dibujado</span>
+            <select id="sDraw"><option value="near">Cerca</option><option value="mid">Media</option><option value="far">Lejos</option></select></label>
+          <label class="row"><span class="rl">Brillo</span><input type="range" id="sBright" min="0.7" max="1.3" step="0.05"><span class="rv" id="sBrightV"></span></label>
+          <div class="setNote" id="gfxNote"></div>
+        </div>
+        <div class="setPane hidden" data-pane="snd">
+          <label class="row"><span class="rl">Volumen</span><input type="range" id="sVol" min="0" max="1" step="0.05"><span class="rv" id="sVolV"></span></label>
+          <label class="row"><span class="rl">Efectos de sonido</span><input type="range" id="sSfx" min="0" max="1" step="0.05"><span class="rv" id="sSfxV"></span></label>
+          <label class="row"><span class="rl">Ambiente</span><input type="range" id="sAmb" min="0" max="1" step="0.05"><span class="rv" id="sAmbV"></span></label>
+          <label class="row"><span class="rl">Música (menú / fin de ronda)</span><input type="range" id="sMusic" min="0" max="1" step="0.05"><span class="rv" id="sMusicV"></span></label>
+        </div>
+        <div class="setPane hidden" data-pane="keys">
+          <div class="setNote">Haz clic en una tecla y pulsa la nueva. Si ya la usa otra acción, se intercambian. Esc cancela.</div>
+          <div id="bindList"></div>
+        </div>
+      </div>
+      <div class="setFoot"><button id="setReset" type="button" class="hidden">Restablecer teclas</button><button id="settingsClose" class="big">LISTO</button></div>
     </div>
   </div>
 
   <div id="roundEnd" class="hidden"><div class="reTitle" id="reTitle"></div><div id="reSub"></div><div id="reBoard"></div></div>
 
-  <div id="chatBox" class="hidden"><input id="chatIn" maxlength="100" placeholder="Mensaje para todos…"></div>
+  <div id="chatBox" class="hidden hs"><input id="chatIn" maxlength="100" placeholder="Mensaje para todos…"></div>
   <div id="rotateHint" class="hidden">Gira el celular en horizontal ↻</div>
   <div id="loading">Cargando…</div>
 </div>

@@ -3,16 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Easy-Shooter · Versión del cliente</title>
+  <meta name="theme-color" content="#070b11">
+  <title>WARPATH · Versión del cliente</title>
+  <link rel="icon" type="image/webp" href="/assets/warpath-icon.webp">
   <link rel="stylesheet" href="/launcher/launcher.css">
   <script src="/launcher/launcher.js" defer></script>
 </head>
 <body>
   <main>
-    <header><img src="/launcher/icon.png" width="48" height="48" alt=""><span>EASY-SHOOTER</span></header>
-    <div role="status" aria-live="polite" aria-atomic="true">
+    <header>
+      <img class="logo" src="/assets/warpath-logo.webp" width="1200" height="788" alt="WARPATH · Total Dominion">
+    </header>
+    <div class="panel" role="status" aria-live="polite" aria-atomic="true">
+      <p class="step" id="step">Verificación de versión</p>
       <h1 id="title">Comprobando la versión…</h1>
       <p id="detail">Conectando con el servidor para comprobar si tu cliente puede iniciar.</p>
+      <div class="scan" id="scan" aria-hidden="true"><i></i></div>
     </div>
     <p id="versions" hidden></p>
     <div class="actions">

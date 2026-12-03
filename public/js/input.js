@@ -1,4 +1,4 @@
-import { DEFAULT_BINDINGS } from '/shared/preferences.js';
+import { DEFAULT_BINDINGS, normalizeSettings } from '/shared/preferences.js';
 // Entrada unificada: teclado/ratón (PC) y controles táctiles (móvil)
 export const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 1 || matchMedia('(pointer: coarse)').matches;
 
@@ -13,7 +13,19 @@ export const I = {
 };
 const keys = new Set();
 let bindings = DEFAULT_BINDINGS;
-export function setBindings(value) { bindings = value; keys.clear(); I.mx = I.my = 0; I.scoreboard = I.sprint = false; }
+// Teclas configurables: TODAS las acciones (mantener: forward/back/left/right/sprint/scoreboard; un toque: el resto, vía
+// consume(accion)) salen de este mapa. Se normaliza (acciones nuevas ausentes en ajustes antiguos reciben su tecla por
+// defecto sin duplicar; un mapa no válido vuelve a los valores por defecto). Las teclas no asignadas (p. ej. Escape,
+// que gestiona el navegador al soltar el puntero) no pasan por aquí.
+export function setBindings(value) {
+  bindings = normalizeSettings({ bindings: value }).bindings;
+  keys.clear(); I.mx = I.my = 0; I.scoreboard = I.sprint = false;
+}
+export const getBindings = () => bindings;
+// Acción de un toque que dispara la rueda del ratón (solo PC con puntero bloqueado). Lista cerrada por seguridad.
+const WHEEL_ACTIONS = new Set(['swap', 'minimapZoom', 'none']);
+let wheelAction = 'swap';
+export function setWheelAction(act) { wheelAction = WHEEL_ACTIONS.has(act) ? act : 'swap'; }
 let adsToggleMode = false;
 export function setAdsToggle(v) { adsToggleMode = v; }
 
@@ -41,6 +53,7 @@ export function initInput(canvas, handlers) {
     if (e.code === bindings.scoreboard) I.scoreboard = false;
     keys.delete(e.code); updKeys();
   });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { keys.clear(); updKeys(); I.fire = I.scoreboard = false; } });
   function updKeys() {
     const down = (action) => Number(keys.has(bindings[action]));
     I.mx = down('right') - down('left');
@@ -63,7 +76,7 @@ export function initInput(canvas, handlers) {
     if (!I.locked || !enabled) return;
     I.lookDX += e.movementX; I.lookDY += e.movementY;
   });
-  window.addEventListener('wheel', (e) => { if (enabled && I.locked) I.pressed.add('swap'); }, { passive: true });
+  window.addEventListener('wheel', () => { if (enabled && I.locked && wheelAction !== 'none') I.pressed.add(wheelAction); }, { passive: true });
   document.addEventListener('pointerlockchange', () => {
     I.locked = document.pointerLockElement === canvas;
     if (!I.locked) { I.fire = false; if (!adsToggleMode) I.ads = false; handlers.onUnlock && handlers.onUnlock(); }
