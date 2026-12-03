@@ -197,6 +197,8 @@ test('ajustes privados por cuenta: inicio, validación y persistencia', async ()
 test('política de versión es pública y no se cachea', async () => {
   const result = await call('GET','/api/client-version?platform=linux-x64');
   assert.equal(result.status,200);
+  assert.equal(result.json.latestVersion, '1.3.0');
+  assert.match(result.json.downloadUrl, /^https:\/\/github\.com\/Sebastixpas\/WARPATH\/releases\/download\/v1\.3\.0\//);
   assert.match(result.json.minimumVersion,/^\d+\.\d+\.\d+$/);
   assert.equal(result.headers.get('cache-control'),'no-store');
 });

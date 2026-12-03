@@ -1,2 +1,10 @@
 node_modules
 data
+desktop
+android-app
+docs
+test
+tools
+.git
+.github
+*.md

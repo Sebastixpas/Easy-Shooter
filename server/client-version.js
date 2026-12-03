@@ -5,9 +5,9 @@ export function compareVersions(a,b) {
   for (let i=0;i<3;i++) if (aa[i]!==bb[i]) return Math.sign(aa[i]-bb[i]);
   return 0;
 }
-const bundledLatest = '1.2.1';
+const bundledLatest = '1.3.0';
 const bundledMinimum = '1.1.0';
-const packagedReleases = new Set(['1.2.0', bundledLatest]);
+const packagedReleases = new Set(['1.2.0', '1.2.1', bundledLatest]);
 
 export function clientVersionPolicy(env = process.env) {
   let latest = env.LINUX_LATEST_VERSION || bundledLatest;
