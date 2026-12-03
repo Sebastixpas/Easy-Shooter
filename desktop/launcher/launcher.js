@@ -47,6 +47,7 @@ async function check() {
 }
 
 retry.addEventListener('click', check);
+document.getElementById('local').addEventListener('click', () => window.launcher.openLocal());
 download.addEventListener('click', async () => {
   download.disabled = true;
   feedback.textContent = '';

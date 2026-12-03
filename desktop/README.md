@@ -29,3 +29,14 @@ La ventana solo permite navegar al origen HTTPS configurado. Abre únicamente el
 ## Recuperación
 
 Ante fallo de carga principal aparece un diálogo para reintentar o cerrar. Los errores de autenticación, desconexión de la partida y recuperación de sesión dependen de la aplicación remota. Si se necesita un proveedor de login externo, hay que diseñar y aprobar su flujo: actualmente la navegación externa se bloquea por defecto.
+
+## Partida local y en red (sin internet, sin progreso)
+
+Desde el lanzador, **Jugar sin conexión** abre el menú local:
+
+- **Crear partida:** eliges mapa, tipo de partida, nivel de los bots (Fácil, Normal, Difícil, Experto), bots por equipo, máximo de jugadores y puerto. El servidor corre dentro de la app y no usa ninguna base de datos.
+- **Unirme a otra:** escribes la dirección que muestra quien creó la partida (por ejemplo `192.168.1.20:3000`). Solo se aceptan este equipo y redes privadas (192.168.x.x, 10.x.x.x, 172.16-31.x.x); nunca internet abierto.
+- No hay cuenta, nivel, experiencia ni desbloqueos en estas partidas. Se juega con el equipo inicial.
+- Para que otros entren, deben estar en la misma red y el cortafuegos del sistema debe permitir el puerto elegido.
+
+El servidor empaquetado vive en `desktop/server-bundle/` (generado por `npm run bundle`). `ws` viaja en `vendor/` porque electron-builder descarta cualquier carpeta `node_modules`.

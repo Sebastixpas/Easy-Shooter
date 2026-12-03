@@ -77,6 +77,10 @@ initInput(canvas, {
 
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const qs = new URLSearchParams(location.search);
+const IS_LOCAL = qs.get('local') === '1' && !!window.EASY_SERVER?.localPlay;
+// Salida al menú: en partida local vuelve al lanzador local; online, a la lista de servidores.
+const exitToMenu = () => { location.href = IS_LOCAL ? '/launcher/local.html' : '/app/#/servers'; };
+if (IS_LOCAL) { const home = document.getElementById('homeLink'); if (home) { home.href = '/launcher/local.html'; home.textContent = '← Volver al menú local'; } }
 if ($('nameIn')) $('nameIn').value = lsGet('ldf_name') || lsGet('es_name') || '';
 
 // Arranque de la partida (botón JUGAR, evento es:play o autoplay)
@@ -99,26 +103,28 @@ window.addEventListener('es:play', (e) => { const d = e.detail || {}; startPlay(
   let auto = qs.get('autoplay') === '1';
   try { if (sessionStorage.getItem('es_autoplay')) auto = true; } catch {}
   if (auto) {
-    const nm = lsGet('es_name') || 'Soldado' + Math.floor(Math.random() * 900 + 100);
+    const nm = (qs.get('local') === '1' && qs.get('name')) || lsGet('es_name') || 'Soldado' + Math.floor(Math.random() * 900 + 100);
     setTimeout(() => startPlay(nm, qs.get('room') || ''), 0);
   }
 }
 
 function loginMsg(text) {
   if ($('loginMsg')) $('loginMsg').textContent = text;
-  else if (text && !/^Conectando/.test(text)) { alert(text); location.href = '/app/#/servers'; }
+  else if (text && !/^Conectando/.test(text)) { alert(text); exitToMenu(); }
 }
 function connect(name, room) {
   loginMsg('Conectando…');
   S.name = name;
-  const socketUrl = new URL('/', window.EASY_SERVER?.baseUrl || location.origin);
+  // Partida local o en red privada: el destino lo fija la app de escritorio, nunca la URL de la página.
+  const localMode = IS_LOCAL;
+  const socketUrl = new URL('/', localMode ? qs.get('target') : (window.EASY_SERVER?.baseUrl || location.origin));
   socketUrl.protocol = socketUrl.protocol === 'https:' ? 'wss:' : 'ws:';
   if (room) socketUrl.searchParams.set('room', room);
-  if (window.EASY_SERVER?.version) socketUrl.searchParams.set('clientVersion', window.EASY_SERVER.version);
+  if (!localMode && window.EASY_SERVER?.version) socketUrl.searchParams.set('clientVersion', window.EASY_SERVER.version);
   const ws = new WebSocket(socketUrl);
   S.ws = ws;
   ws.onopen = () => {
-    const token = lsGet('es_token');
+    const token = localMode ? null : lsGet('es_token');   // sin cuenta ni progreso en partidas locales
     const j = { t: 'join', name };
     if (token) j.token = token;
     ws.send(JSON.stringify(j));
@@ -266,7 +272,7 @@ function onMsg(m) {
       try { sessionStorage.removeItem('es_autoplay'); } catch {}
       try { S.ws.close(); } catch {}
       alert('Esta cuenta ya está conectada en la sala. Vuelves al menú.');
-      location.href = '/app/#/servers';
+      exitToMenu();
       break;
     case 'full': loginMsg('El servidor está lleno.'); break;
     case 'teamset': S.team = m.team; H.setMyTeam(S.team); S.beacon = null; removeBeacon(); H.openDeploy(deployCtx()); H.notify(`Ahora estás en ${TEAMS[m.team].name}`); break;

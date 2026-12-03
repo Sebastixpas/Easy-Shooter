@@ -45,4 +45,14 @@ for (const name of ['app/index.html', 'play.html']) {
 fs.writeFileSync(path.join(bundle, 'csp-hashes.json'), JSON.stringify(hashesByPage));
 const config = JSON.stringify({ baseUrl: SERVER_ORIGIN, version });
 fs.writeFileSync(path.join(bundle, 'desktop-config.js'), `Object.defineProperty(window, 'EASY_SERVER', { value: Object.freeze(${config}) });\n`);
+// Servidor local embebido: se empaqueta fuera del asar (necesita node:sqlite/ESM reales). Sin base de datos, sin pruebas.
+const serverBundle = path.join(__dirname, 'server-bundle');
+fs.rmSync(serverBundle, { recursive: true, force: true });
+for (const [source, destination] of [['server', 'server'], ['shared', 'shared'], ['node_modules/ws', 'vendor/ws']]) {
+  fs.cpSync(path.join(project, source), path.join(serverBundle, destination), {
+    recursive: true,
+    filter(file) { if (fs.lstatSync(file).isSymbolicLink()) throw new Error(`No se empaquetan enlaces simbólicos: ${file}`); return true; }
+  });
+}
+fs.writeFileSync(path.join(serverBundle, 'package.json'), JSON.stringify({ type: 'module', private: true }));
 console.log(`Recursos del cliente ${version} generados en desktop/bundle/`);

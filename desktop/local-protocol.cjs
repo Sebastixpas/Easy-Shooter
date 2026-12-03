@@ -2,7 +2,7 @@
 
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
-const { appUrl, GAME_SOCKET_ORIGIN, SERVER_ORIGIN } = require('./navigation.cjs');
+const { appUrl, GAME_SOCKET_ORIGIN, SERVER_ORIGIN, parseLocalTarget } = require('./navigation.cjs');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -10,7 +10,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav'
 };
-const HTML_PAGES = new Set(['/app/index.html', '/play.html', '/launcher/index.html']);
+const HTML_PAGES = new Set(['/app/index.html', '/play.html', '/launcher/index.html', '/launcher/local.html']);
 const GET_API = /^\/api\/(?:health|servers|me|leaderboard|loadouts|catalog|unlocks|settings|mastery|players(?:\/[A-Za-z0-9_%-]+)?)$/;
 const POST_API = /^\/api\/(?:register|login|logout)$/;
 const PUT_API = /^\/api\/(?:settings|loadouts\/[A-Za-z0-9_-]+)$/;
@@ -84,13 +84,18 @@ async function proxyApi(request, url, fetcher) {
   }
 }
 
-function makeProtocolHandler({ root, isUnlocked, fetcher = fetch }) {
+function makeProtocolHandler({ root, isUnlocked, isLocalPlay = () => null, fetcher = fetch }) {
   let pageHashes;
   return async (request) => {
     const url = appUrl(request.url);
     if (!url) return jsonError(404, 'Ruta no encontrada');
     const launcher = url.pathname.startsWith('/launcher/');
-    if (!isUnlocked() && !launcher && !['/assets/warpath-logo.webp','/assets/warpath-icon.webp','/warpath.css'].includes(url.pathname)) return jsonError(403, 'Comprueba primero la versión del cliente.');
+    const local = isLocalPlay();
+    const publicAsset = ['/assets/warpath-logo.webp', '/assets/warpath-icon.webp', '/warpath.css'].includes(url.pathname);
+    const gameResource = /^\/(?:play\.html|style\.css|js\/|lib\/|addons\/|shared\/|assets\/|desktop-config\.js)/.test(url.pathname);
+    if (!isUnlocked() && !launcher && !publicAsset && !(local && gameResource)) return jsonError(403, 'Comprueba primero la versión del cliente.');
+    // En partida local no existe la API de cuentas: ni menú online ni peticiones al servidor público.
+    if (local && !isUnlocked() && url.pathname.startsWith('/api/')) return jsonError(403, 'No disponible en partida local.');
     if (url.pathname.startsWith('/api/')) return proxyApi(request, url, fetcher);
     if (request.method !== 'GET') return jsonError(405, 'Método no permitido');
     const file = assetPath(root, url.pathname);
@@ -105,9 +110,13 @@ function makeProtocolHandler({ root, isUnlocked, fetcher = fetch }) {
         outputHeaders['Content-Security-Policy'] = [
           "default-src 'none'", `script-src 'self' ${inline.join(' ')}`, "style-src 'self' 'unsafe-inline'",
           "img-src 'self' data: blob:", "font-src 'self'", "media-src 'self' blob:",
-          launcher ? "connect-src 'none'" : `connect-src 'self' ${GAME_SOCKET_ORIGIN}`,
+          launcher ? "connect-src 'none'" : `connect-src 'self' ${GAME_SOCKET_ORIGIN}${local ? ' ' + local.origin : ''}`,
           "object-src 'none'", "frame-src 'none'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'none'"
         ].join('; ');
+      }
+      if (url.pathname === '/desktop-config.js' && local) {
+        const base = (await readFile(file, 'utf8')).replace('Object.freeze({', 'Object.freeze({ localPlay: true,');
+        return new Response(base, { headers: outputHeaders });
       }
       return new Response(await readFile(file), { headers: outputHeaders });
     } catch {

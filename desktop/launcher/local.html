@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070b11">
+  <title>WARPATH · Partida local</title>
+  <link rel="icon" type="image/webp" href="/assets/warpath-icon.webp">
+  <link rel="stylesheet" href="/warpath.css">
+  <link rel="stylesheet" href="/launcher/launcher.css">
+  <link rel="stylesheet" href="/launcher/local.css">
+  <script src="/launcher/local.js" defer></script>
+</head>
+<body class="local">
+  <main>
+    <header><img class="logo" src="/assets/warpath-logo.webp" width="1200" height="788" alt="WARPATH · Total Dominion"></header>
+    <p class="step">Partida local · sin cuenta ni progreso</p>
+    <h1>Jugar sin conexión a internet</h1>
+    <p>No se guarda nivel, experiencia ni desbloqueos. Los jugadores de tu misma red Wi-Fi o cable pueden unirse con tu dirección.</p>
+
+    <nav class="tabs" role="tablist" aria-label="Modo">
+      <button type="button" role="tab" id="tab-create" aria-selected="true" aria-controls="pane-create">Crear partida</button>
+      <button type="button" role="tab" id="tab-join" aria-selected="false" aria-controls="pane-join" tabindex="-1">Unirme a otra</button>
+    </nav>
+
+    <section id="pane-create" role="tabpanel" aria-labelledby="tab-create">
+      <form id="form" autocomplete="off" novalidate>
+        <div class="grid">
+          <label>Mapa<select id="map"></select></label>
+          <label>Tipo de partida<select id="mode"></select></label>
+          <label>Nivel de los bots<select id="botLevel"></select></label>
+          <label>Bots por equipo<input id="bots" type="number" min="0" max="20" inputmode="numeric"></label>
+          <label>Máx. jugadores humanos<input id="maxHumans" type="number" min="1" max="32" inputmode="numeric"></label>
+          <label>Puerto<input id="port" type="number" min="1024" max="65535" inputmode="numeric"></label>
+        </div>
+        <p id="modeDesc" class="hint"></p>
+        <label class="name">Tu nombre<input id="name" maxlength="16" placeholder="Soldado" spellcheck="false"></label>
+        <div class="actions">
+          <button id="start" type="submit" class="primary">Crear e iniciar</button>
+        </div>
+      </form>
+      <div id="running" class="running" hidden>
+        <p class="step">Servidor en marcha</p>
+        <p id="runInfo"></p>
+        <p>Para que otros jugadores entren, deben estar <b>en tu misma red</b> y escribir una de estas direcciones en «Unirme a otra»:</p>
+        <ul id="lan"></ul>
+        <p class="hint">Si nadie puede conectarse, el cortafuegos de tu sistema puede estar bloqueando el puerto.</p>
+        <div class="actions"><button id="play" type="button" class="primary">Entrar a jugar</button><button id="stop" type="button">Detener servidor</button></div>
+      </div>
+    </section>
+
+    <section id="pane-join" role="tabpanel" aria-labelledby="tab-join" hidden>
+      <form id="joinForm" autocomplete="off" novalidate>
+        <label>Dirección de la partida<input id="target" placeholder="192.168.1.20:3000" spellcheck="false" inputmode="url"></label>
+        <p class="hint">Solo se aceptan direcciones de tu red privada (192.168.x.x, 10.x.x.x, 172.16-31.x.x) o este equipo. Nunca internet abierto.</p>
+        <label class="name">Tu nombre<input id="joinName" maxlength="16" placeholder="Soldado" spellcheck="false"></label>
+        <div class="actions"><button type="submit" class="primary">Unirme</button></div>
+      </form>
+    </section>
+
+    <p id="feedback" role="alert"></p>
+    <div class="actions foot"><button id="back" type="button">← Volver</button></div>
+  </main>
+</body>
+</html>

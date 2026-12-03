@@ -36,5 +36,6 @@ export class RoomManager {
   get(id) { return this.rooms.get(id) || null; }
   default() { return this.rooms.get(this.defaultId); }
   list() { return [...this.rooms.values()].map((g) => g.status()); }
+  destroy() { for (const g of this.rooms.values()) g.destroy(); }
   totalHumans() { let n = 0; for (const g of this.rooms.values()) n += g.humanCount(); return n; }
 }

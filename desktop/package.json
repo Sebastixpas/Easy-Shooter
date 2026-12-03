@@ -1,6 +1,6 @@
 {
   "name": "warpath-desktop",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
   "description": "Cliente de escritorio de WARPATH · Total Dominion",
   "main": "main.cjs",
@@ -29,6 +29,8 @@
       "local-protocol.cjs",
       "update.cjs",
       "preload.cjs",
+      "local-options.cjs",
+      "local-server.cjs",
       "icon.png",
       "package.json",
       "bundle/**/*"
@@ -53,7 +55,13 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
-    }
+    },
+    "extraResources": [
+      {
+        "from": "server-bundle",
+        "to": "server-bundle"
+      }
+    ]
   },
   "desktopName": "warpath.desktop",
   "author": {
