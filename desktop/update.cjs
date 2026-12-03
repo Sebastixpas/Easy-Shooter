@@ -1,7 +1,8 @@
 'use strict';
 
 const { SERVER_ORIGIN } = require('./navigation.cjs');
-const VERSION_PATTERN = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+// Mismo contrato que server/client-version.js: mayor <= 2146, menor <= 999, parche <= 999.
+const VERSION_PATTERN = /^(?:[0-9]|[1-9][0-9]{1,2}|1[0-9]{3}|20[0-9]{2}|21[0-3][0-9]|214[0-6])\.(?:[0-9]|[1-9][0-9]{1,2})\.(?:[0-9]|[1-9][0-9]{1,2})$/;
 
 function compareVersions(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || !VERSION_PATTERN.test(a) || !VERSION_PATTERN.test(b)) return null;

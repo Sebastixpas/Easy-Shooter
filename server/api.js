@@ -101,7 +101,7 @@ export function createApi({ db, getServers } = {}) {
       if (!['xp', 'kills', 'score', 'wins'].includes(by)) throw new AppError(400, "Parámetro 'by' inválido (xp, kills, score o wins)");
       return { body: listPlayers(db, { q: url.searchParams.get('q') || '', by, limit: url.searchParams.get('limit') || 24, offset: url.searchParams.get('offset') || 0 }) };
     },
-    'GET /api/client-version': async () => ({ body: clientVersionPolicy() }),
+    'GET /api/client-version': async (req, url) => ({ body: clientVersionPolicy(process.env, url.searchParams.get('platform') || 'linux-x64') }),
     'GET /api/settings': async (req) => {
       const { account } = authed(req);
       const row = db.prepare('SELECT settings FROM player_settings WHERE account_id = ?').get(account.id);

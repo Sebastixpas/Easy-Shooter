@@ -26,8 +26,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 public final class MainActivity extends Activity {
-    private static final String HOME = "https://sebastixpasdev.prod.page/app/";
-    private static final String HOST = "sebastixpasdev.prod.page";
+    private static final String HOME = BuildConfig.SERVER_ORIGIN + "/app/";
+    private static final String HOST = BuildConfig.SERVER_HOST;
     private FrameLayout root;
     private WebView web;
     private View errorView;
@@ -101,7 +101,62 @@ public final class MainActivity extends Activity {
             @Override public void onHideCustomView() { exitFullscreen(); }
         });
         // The site owns login, menu, game and session; no native credentials or JS bridge.
-        if (state == null || web.restoreState(state) == null) web.loadUrl(HOME);
+        // Nada se carga hasta verificar la versión: sin respuesta válida del servidor no se entra.
+        if (state != null && web.restoreState(state) != null) verified = true;   // rotación: ya se verificó en esta sesión
+        else verifyThenLoad();
+    }
+
+    private volatile boolean verified;
+
+    private void verifyThenLoad() {
+        showStatus("Comprobando la versión…", false, null);
+        new Thread(() -> {
+            VersionGate.Result r = VersionGate.check(BuildConfig.SERVER_ORIGIN, BuildConfig.VERSION_NAME);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                hideError();
+                if (r.state == VersionGate.State.READY) { verified = true; web.loadUrl(HOME); return; }
+                if (r.state == VersionGate.State.UPDATE_REQUIRED) {
+                    showStatus("Actualización obligatoria\nInstalada: " + BuildConfig.VERSION_NAME + " · Mínima: " + r.minimum
+                            + (r.latest != null ? " · Última: " + r.latest : "")
+                            + (r.downloadUrl == null ? "\nEl servidor aún no ofrece un enlace de descarga." : ""), true, r.downloadUrl);
+                } else {
+                    showStatus("No se pudo comprobar la versión.\nComprueba tu conexión; el juego no inicia sin verificarla.", true, null);
+                }
+            });
+        }, "version-gate").start();
+    }
+
+    private void showStatus(String message, boolean retry, String downloadUrl) {
+        hideError();
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER);
+        panel.setPadding(48, 48, 48, 48);
+        panel.setBackgroundColor(0xff070b11);
+        TextView text = new TextView(this);
+        text.setText(message);
+        text.setTextColor(0xffe6edf5);
+        text.setGravity(Gravity.CENTER);
+        text.setTextSize(18);
+        panel.addView(text);
+        if (downloadUrl != null) {
+            Button open = new Button(this);
+            open.setText("Descargar actualización");
+            open.setOnClickListener(v -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)).addCategory(Intent.CATEGORY_BROWSABLE)); }
+                catch (ActivityNotFoundException e) { Toast.makeText(this, "No hay navegador disponible", Toast.LENGTH_LONG).show(); }
+            });
+            panel.addView(open);
+        }
+        if (retry) {
+            Button again = new Button(this);
+            again.setText("Reintentar");
+            again.setOnClickListener(v -> verifyThenLoad());
+            panel.addView(again);
+        }
+        errorView = panel;
+        root.addView(errorView, new FrameLayout.LayoutParams(-1, -1));
     }
 
     private void showError() {
@@ -120,7 +175,7 @@ public final class MainActivity extends Activity {
         panel.addView(text);
         Button retry = new Button(this);
         retry.setText("Reintentar");
-        retry.setOnClickListener(v -> { hideError(); mainFrameFailed = false; if (web.getUrl() == null) web.loadUrl(HOME); else web.reload(); });
+        retry.setOnClickListener(v -> { hideError(); mainFrameFailed = false; if (!verified) verifyThenLoad(); else if (web.getUrl() == null) web.loadUrl(HOME); else web.reload(); });
         panel.addView(retry);
         errorView = panel;
         root.addView(errorView, new FrameLayout.LayoutParams(-1, -1));

@@ -2,6 +2,21 @@ plugins {
     id 'com.android.application'
 }
 
+// Versión única para todas las plataformas: se toma de desktop/package.json para que APK, AppImage y .exe nunca se desincronicen.
+def pkg = new groovy.json.JsonSlurper().parse(file('../../desktop/package.json'))
+def (maj, min, pat) = pkg.version.tokenize('.').collect { it.toInteger() }
+// versionCode crece siempre que crece la versión (1.3.1 -> 1_003_001). Android solo permite actualizar si sube.
+if (maj > 2146 || min > 999 || pat > 999) throw new GradleException("Versión fuera de rango (mayor<=2146, menor<=999, parche<=999): ${pkg.version}")
+def computedVersionCode = maj * 1_000_000 + min * 1_000 + pat
+// Servidor al que se conecta esta compilación (https, sin ruta). Por defecto el público.
+def serverOrigin = (System.getenv('WARPATH_SERVER') ?: 'https://sebastixpasdev.prod.page').replaceAll('/+$', '')
+if (!(serverOrigin ==~ /https:\/\/[A-Za-z0-9.-]+(:\d+)?/)) throw new GradleException("WARPATH_SERVER no es válido: $serverOrigin")
+def serverHost = new URI(serverOrigin).host
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
+
 android {
     namespace 'dev.sebastixpas.easyshooter'
     compileSdk 35
@@ -10,13 +25,29 @@ android {
         applicationId 'dev.sebastixpas.easyshooter'
         minSdk 23
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        versionCode computedVersionCode
+        versionName pkg.version
+        buildConfigField 'String', 'SERVER_ORIGIN', "\"${serverOrigin}\""
+        buildConfigField 'String', 'SERVER_HOST', "\"${serverHost}\""
     }
+    buildFeatures { buildConfig true }
 
+    // Firma estable: la MISMA clave en cada versión es lo que permite actualizar sobre una instalación existente.
+    signingConfigs {
+        release {
+            def ks = System.getenv('WARPATH_KEYSTORE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('WARPATH_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('WARPATH_KEY_ALIAS') ?: 'warpath'
+                keyPassword System.getenv('WARPATH_KEYSTORE_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
+            if (System.getenv('WARPATH_KEYSTORE')) signingConfig signingConfigs.release
         }
     }
     compileOptions {
