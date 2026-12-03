@@ -3,8 +3,22 @@
 const SCHEME = 'warpath';
 const HOST = 'client';
 const ORIGIN = `${SCHEME}://${HOST}`;
-const SERVER_ORIGIN = 'https://sebastixpasdev.prod.page';
-const GAME_SOCKET_ORIGIN = 'wss://sebastixpasdev.prod.page';
+// Servidor público al que se conecta esta compilación. WARPATH_SERVER (solo al compilar) permite apuntar a otro;
+// debe ser https sin credenciales, ruta ni parámetros.
+function resolveServerOrigin(value) {
+  const fallback = 'https://sebastixpasdev.prod.page';
+  if (!value) return fallback;
+  try {
+    const u = new URL(value);
+    if (u.protocol === 'https:' && !u.username && !u.password && u.pathname === '/' && !u.search && !u.hash) return u.origin;
+  } catch { /* se usa el valor por defecto */ }
+  throw new Error(`WARPATH_SERVER no es válido: debe ser https://host sin ruta ni credenciales (recibido: ${String(value).slice(0, 80)})`);
+}
+// Al compilar, build-bundle.cjs guarda el origen en server-origin.json (la app instalada no ve variables de entorno).
+let baked;
+try { baked = require('./server-origin.json').origin; } catch { /* sin compilar: se usa WARPATH_SERVER o el valor por defecto */ }
+const SERVER_ORIGIN = resolveServerOrigin(baked || process.env.WARPATH_SERVER);
+const GAME_SOCKET_ORIGIN = SERVER_ORIGIN.replace(/^https:/, 'wss:');
 const LAUNCHER_URL = `${ORIGIN}/launcher/`;
 const MENU_URL = `${ORIGIN}/app/`;
 const LOCAL_URL = `${ORIGIN}/launcher/local.html`;
@@ -53,4 +67,4 @@ function navigationAllowed(value, unlocked, localOnly = false) {
   return localOnly && url.pathname === '/play.html';
 }
 
-module.exports = { LOCAL_URL, parseLocalTarget, SCHEME, ORIGIN, SERVER_ORIGIN, GAME_SOCKET_ORIGIN, LAUNCHER_URL, MENU_URL, appUrl, isExternalUrl, navigationAllowed };
+module.exports = { resolveServerOrigin, LOCAL_URL, parseLocalTarget, SCHEME, ORIGIN, SERVER_ORIGIN, GAME_SOCKET_ORIGIN, LAUNCHER_URL, MENU_URL, appUrl, isExternalUrl, navigationAllowed };

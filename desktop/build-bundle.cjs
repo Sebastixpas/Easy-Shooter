@@ -3,7 +3,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { SERVER_ORIGIN } = require('./navigation.cjs');
+// El origen se decide aquí (WARPATH_SERVER) y se fija en server-origin.json antes de cargar navigation.cjs.
+const { resolveServerOrigin } = require('./navigation.cjs');
+const SERVER_ORIGIN = resolveServerOrigin(process.env.WARPATH_SERVER);
 const { version } = require('./package.json');
 
 const project = path.resolve(__dirname, '..');
@@ -20,6 +22,7 @@ const copies = [
 ];
 // Only this fixed generated directory is ever removed. An incomplete bundle is
 // never usable by npm start or electron-builder: their generation step fails.
+fs.writeFileSync(path.join(__dirname, 'server-origin.json'), JSON.stringify({ origin: SERVER_ORIGIN }));
 fs.rmSync(bundle, { recursive: true, force: true });
 for (const [source, destination] of copies) {
   const output = path.join(bundle, destination);

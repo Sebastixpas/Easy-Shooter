@@ -468,3 +468,30 @@ button.opt .nm { font-weight: 700; }
 @media (max-width: 760px) and (orientation: landscape), (max-height: 480px) {
   #scoreboard { inset: 3% 3%; padding: 8px; font-size: 12px; }
 }
+
+/* Móviles pequeños en horizontal (alto <= 400 px, p. ej. 667x375 y 844x390).
+   Medido con cajas reales: munición compacta (el nombre del arma ya sale en el botón de cambio), vida a su izquierda, sin solapes. */
+@media (max-height: 400px) {
+  body.touch { --mm: 88px; }
+  body.touch #wName { display: none; }
+  body.touch #ammo { padding: 3px 12px; }
+  body.touch #health { left: auto; right: calc(50% + 62px); translate: none; bottom: calc(6px + var(--sab)); padding: 3px 8px; gap: 6px; }
+  body.touch #health b { font-size: 16px; width: 28px; }
+  body.touch #health .bar { width: 56px; }
+  body.touch #tbFireL { bottom: 190px; left: 22px; }
+  body.touch #topbar { padding: 2px 8px; gap: 6px; }
+  body.touch .tk { font-size: 14px; gap: 5px; }
+  body.touch .tk .bar { width: 38px; height: 6px; }
+  body.touch #flagsHud { gap: 3px; }
+  body.touch .fh { width: 22px; height: 22px; font-size: 11px; border-width: 1px; }
+  body.touch .x-tdm { font-size: 9px; letter-spacing: .1em; }
+  body.touch #tbPause { right: 8px; } body.touch #tbScore { right: 56px; } body.touch #tbMap { right: 104px; }
+  body.touch .tb.mini { width: 44px; height: 44px; }
+  body.touch #vehWpn { top: calc(var(--mm) + 16px + var(--sat)); }
+  body.touch #chatLog { left: calc(190px + var(--sal)); bottom: calc(80px + var(--sab)); }
+}
+
+/* Pantallas muy bajas (< 340 px, p. ej. 568x320): no hay sitio para el botón de zoom del minimapa; el zoom sigue en Ajustes. */
+@media (max-height: 339px) {
+  body.touch #tbMap { display: none; }
+}

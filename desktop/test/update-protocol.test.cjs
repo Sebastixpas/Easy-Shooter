@@ -79,3 +79,10 @@ test('proxy does not relay non-JSON, cookies or oversized bodies', async () => {
   const big = await ok(new Request('warpath://client/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: 'x'.repeat(9000) }));
   assert.equal(big.status, 413);
 });
+
+test('origen del servidor: solo https sin ruta ni credenciales; el valor por defecto es el público', () => {
+  const { resolveServerOrigin } = require('../navigation.cjs');
+  assert.equal(resolveServerOrigin(undefined), 'https://sebastixpasdev.prod.page');
+  assert.equal(resolveServerOrigin('https://x.up.railway.app/'), 'https://x.up.railway.app');
+  for (const bad of ['http://x.com', 'https://u:p@x.com', 'https://x.com/ruta', 'https://x.com/?a=1', 'ftp://x', 'no es url']) assert.throws(() => resolveServerOrigin(bad), /WARPATH_SERVER/, bad);
+});
