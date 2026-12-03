@@ -1,4 +1,4 @@
-// LÍNEA DE FUEGO — cliente
+// WARPATH · Total Dominion — cliente
 import * as THREE from 'three';
 import {
   initWorld, getMap, terrainHeight, moveCharacter, raycast, rayPlayer, rayVehicle, collideCircle, dirFromAngles, FLAGS, BASES,
