@@ -16,8 +16,15 @@ Capa de cuentas estilo Battlefield 4 sobre `node:sqlite` (integrado en Node ≥ 
 
 | Variable | Por defecto | Descripción |
 |---|---|---|
-| `DB_PATH` | `data/easy-shooter.db` | Ruta del archivo SQLite (se crea el directorio). `:memory:` para tests. En Docker: `/app/data/easy-shooter.db` (volumen `/app/data`). |
+| `DB_PATH` | `data/easy-shooter.db` | Ruta del archivo SQLite (se crea el directorio). `:memory:` para tests. En Docker: `/app/data/easy-shooter.db` (volumen `/app/data`). No cambies la ruta ni reemplaces el volumen durante el redespliegue de WARPATH. |
 | `GUEST_UNLOCK_ALL` | _(vacío)_ | Con `1`, los invitados (sin cuenta) tienen todo desbloqueado. Si no, solo el kit inicial (nivel 1). |
+
+## Redesplegar en Blitz
+
+1. En el proyecto existente de Blitz, comprueba que el origen sea `Sebastixpas/WARPATH`, rama `main`. Si el cambio de nombre dejó una referencia antigua, actualiza el origen del proyecto existente en vez de crear otro.
+2. Conserva el volumen de `/app/data` y la ruta `DB_PATH`. Lanza el redespliegue desde Blitz: el workflow de GitHub requiere un identificador de compilación emitido por Blitz, así que **subir a `main` no confirma un despliegue**.
+3. Si el sitio está dormido, abre `https://sebastixpasdev.prod.page/` en el navegador antes de comprobarlo. Verifica que la portada diga **WARPATH**, que `/api/servers` responda y que `/api/client-version?platform=linux-x64` publique `latestVersion: "1.2.1"` y la URL de la AppImage. Si una variable de entorno sobrescribe la versión o la descarga, revisa `LINUX_LATEST_VERSION` y `LINUX_DOWNLOAD_URL`.
+4. Mantén `LINUX_MIN_VERSION=1.1.0` mientras pruebas la AppImage nueva. Comprueba con una cuenta de prueba que se pueda iniciar sesión, entrar en una sala y recuperar los ajustes después de guardar. Subir la versión mínima es un paso aparte y no hace falta para publicar la descarga.
 
 ## Integración en el servidor
 
